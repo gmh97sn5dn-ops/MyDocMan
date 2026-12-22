@@ -3,9 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- This policy makes the browser block every network request from this page. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<!-- This policy makes the browser block this page from sending data anywhere. Only the app's own files can load. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; worker-src 'self'; manifest-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-title" content="Contracts">
 <title>Household contracts</title>
 <style>
 :root{color-scheme:light dark;
@@ -34,13 +37,14 @@ button{cursor:pointer}
 .pad{padding:18px}
 header{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line)}
 header .in{max-width:1080px;margin:auto;padding:8px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#update{display:flex;gap:12px;align-items:center;justify-content:center;flex-wrap:wrap;padding:8px 16px;background:var(--penbg);font-weight:600}
 #status{font-size:.875rem;color:var(--soft)}
 #status.warn{color:var(--warn);font-weight:600}
 #app{max-width:1080px;margin:auto;padding:18px 16px 60px;display:grid;gap:18px}
 #side,#main{min-width:0}
 @media(min-width:860px){#app{grid-template-columns:380px 1fr;align-items:start}}
 @media(max-width:859px){#app.inner #side{display:none}}
-@media(max-width:859px){header .row{display:contents}header h1{flex:1;font-size:1.1rem}#status{order:3;width:100%}header .btn{padding:7px 12px}}
+@media(max-width:859px){header .row{display:contents}header h1{flex:1;font-size:1.1rem}#status{order:3;flex:1 1 55%}#saveBtn{order:4}header .btn{padding:7px 12px}}
 #start{max-width:520px;margin:6vh auto;padding:0 16px 40px}
 .check{list-style:none;margin:0;padding:0}
 .check li+li{border-top:1px solid var(--line)}
@@ -79,12 +83,13 @@ dialog::backdrop{background:rgba(8,14,22,.5)}
 </style>
 </head>
 <body>
+<div id="update" role="status" hidden><span>A new version is ready.</span><button class="btn" id="updBtn">Update now</button></div>
 <header id="top" hidden><div class="in">
  <h1>Household contracts</h1>
  <div class="row"><span id="status" role="status"></span>
  <button class="btn main" id="saveBtn">Save file</button>
  <button class="btn" id="setBtn">Settings</button>
- <button class="btn" id="lockBtn">Close</button></div>
+ <button class="btn" id="lockBtn">Lock</button></div>
 </div></header>
 <div id="start"></div>
 <main id="app" hidden><section id="side" aria-label="Checklist"></section><section id="main"></section></main>
@@ -108,6 +113,7 @@ const CATS = [
 const CUR=['EUR','CHF','GBP','USD','SEK','NOK','DKK','PLN','CZK'];
 const PER={month:['per month',1],quarter:['per quarter',3],half:['every 6 months',6],year:['per year',12],week:['per week',12/52],once:['one-off',0]};
 const UNIT={days:'days',weeks:'weeks',months:'months'};
+const HOUR=36e5, VERSION='1.2.0'; // keep equal to VERSION in sw.js
 const APP='household-contracts', ITER=600000;
 
 /* ---------- Helpers ---------- */
@@ -201,8 +207,44 @@ async function decrypt(o,pass){
  return{data:JSON.parse(new TextDecoder().decode(pt)),lock:{key,salt,iter}};
 }
 function status(text,warn){$('#status').textContent=text;$('#status').className=warn?'warn':''}
+
+/* ---------- One-hour unlock ----------
+   Kept in this browser's IndexedDB (never a cookie, so never sent anywhere): a key that
+   scripts cannot export, plus the file link or, where the browser has none, an encrypted copy. */
+let endTimer;
+function store(mode,fn){return new Promise((res,rej)=>{
+ const o=indexedDB.open(APP,1);o.onupgradeneeded=()=>o.result.createObjectStore('session');o.onerror=()=>rej(o.error);
+ o.onsuccess=()=>{const db=o.result;let q;try{const t=db.transaction('session',mode);q=fn(t.objectStore('session'));t.oncomplete=()=>{db.close();res(q.result)};t.onerror=t.onabort=()=>{db.close();rej(t.error)}}catch(e){db.close();rej(e)}};
+})}
+const forget=()=>store('readwrite',t=>t.delete('now')).catch(()=>{});
+async function recall(){try{const r=await store('readonly',t=>t.get('now'));if(!r)return null;if(Date.now()<r.until&&r.until-Date.now()<=HOUR)return r;await forget()}catch{}return null}
+async function remember(s){
+ if(!s||!s.until||!s.lock||Date.now()>=s.until)return;
+ try{
+  const dirty=s.dirty,text=s.handle?null:await serialize(s.data,s.lock);if(S!==s)return;
+  await store('readwrite',t=>t.put({until:s.until,name:s.name,handle:s.handle||null,lock:s.lock,text,dirty,at:Date.now()},'now'));
+  clearTimeout(endTimer);endTimer=setTimeout(forget,s.until-Date.now());
+ }catch{ /* storage unavailable, e.g. private browsing: the passphrase is simply asked again */ }
+}
+async function resume(r){
+ if(Date.now()>=r.until){await forget();startScreen();throw Error('The hour is over.')}
+ let text=r.text;
+ if(r.handle){
+  const p={mode:'readwrite'};
+  if(await r.handle.queryPermission(p)!=='granted'&&await r.handle.requestPermission(p)!=='granted')throw Error('The browser needs your permission to open the file.');
+  text=await(await r.handle.getFile()).text();
+ }
+ const o=readEnvelope(text),file={name:r.name,handle:r.handle,last:text};
+ if(!o.encrypted){await forget();return openData({...file,data:o,lock:null})}
+ let data;try{data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.cipher.iv)},r.lock.key,unb64(o.data))))}
+ catch{await forget();return startScreen('unlock',o,file)} // passphrase was changed elsewhere
+ openData({...file,data,lock:r.lock,until:r.until});
+ if(!r.handle&&r.dirty){S.dirty=true;showState()}
+}
+const keepBox=()=>h('label',{class:'tick'},h('input',{type:'checkbox',id:'keep',checked:true}),h('span',{},h('b',{},'Stay unlocked for 1 hour'),h('br'),h('span',{class:'soft small'},'In this browser only. Leave this off on a shared device.')));
+const until=()=>$('#keep')&&$('#keep').checked?Date.now()+HOUR:0;
 let queue=Promise.resolve();
-function changed(){ if(S.sample)return; S.dirty=true; if(S.handle)save(); else showState(); }
+function changed(){ if(S.sample)return; S.dirty=true; if(S.handle)save(); else{showState();remember(S)} }
 function showState(){
  $('#saveBtn').hidden=S.sample||!!(S.handle&&!S.dirty)||(!S.handle&&!S.dirty);
  if(S.sample)return status('Example data, nothing is saved');
@@ -225,14 +267,42 @@ async function doSave(s){
   const text=await serialize(s.data,s.lock);
   try{const w=await s.handle.createWritable();await w.write(text);await w.close()}catch(e){s.dirty=true;throw e}
   s.last=text;
- }else{download(await serialize(s.data,s.lock),s.name);s.dirty=false;s.downloaded=true}
+ }else{const text=await serialize(s.data,s.lock);s.dirty=false;try{await handOver(text,s.name)}catch(e){s.dirty=true;throw e}s.downloaded=true;remember(s)}
  if(S===s)showState();
+}
+/* On iPhone and iPad, a Home Screen app has no downloads, so use the share sheet ("Save to Files"). */
+const isIOS=/iPhone|iPad/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+async function handOver(text,name){
+ if(isIOS&&navigator.canShare){
+  const f=new File([text],name,{type:'application/json'});
+  if(navigator.canShare({files:[f]}))try{return await navigator.share({files:[f]})}catch(e){if(e.name==='AbortError')throw Error('saving was cancelled');if(e.name!=='NotAllowedError')throw e}
+ }
+ download(text,name);
 }
 function download(text,name){
  const u=URL.createObjectURL(new Blob([text],{type:'application/json'}));
  const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
 }
-addEventListener('beforeunload',e=>{if(S&&!S.sample&&(S.dirty||formDirty))e.preventDefault()});
+/* ---------- Updates ---------- */
+let reg=null,updating=false;
+const offer=()=>{$('#update').hidden=!(reg&&reg.waiting&&navigator.serviceWorker.controller)};
+async function checkUpdate(){if(!reg)return;try{await reg.update()}catch{}offer()}
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))(async()=>{
+ try{
+  reg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});offer();
+  const watch=w=>w&&w.addEventListener('statechange',offer);watch(reg.installing);
+  reg.addEventListener('updatefound',()=>watch(reg.installing));
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(updating)location.reload()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});
+  setInterval(checkUpdate,HOUR);checkUpdate();
+ }catch{ /* the app works without it */ }
+})();
+$('#updBtn').onclick=async()=>{
+ if(S&&!S.sample&&(formDirty||S.dirty)&&await ask('Update now?','You have changes that are not in your file yet. Save them first, or they may be lost.',[['Go back','no','main'],['Update anyway','yes','danger']])!=='yes')return;
+ if(!reg||!reg.waiting)return offer();
+ updating=true;reg.waiting.postMessage('update');
+};
+addEventListener('beforeunload',e=>{if(!updating&&S&&!S.sample&&(S.dirty||formDirty))e.preventDefault()});
 
 /* ---------- Dialogs ---------- */
 function ask(title,text,buttons){return new Promise(res=>{
@@ -256,32 +326,41 @@ function startScreen(mode='home',env,file){
  S=null;formDirty=false;$('#top').hidden=$('#app').hidden=true;const el=$('#start');el.hidden=false;
  const err=h('p',{class:'err',role:'alert',hidden:true});let body;
  if(mode==='home')body=[h('h1',{},'Household contracts'),
-  h('p',{class:'soft'},'Your contracts live in one JSON file that you keep wherever you like. This page cannot send data anywhere and keeps nothing itself.'),
+  h('p',{class:'soft'},'Your contracts live in one JSON file that you keep wherever you like. This page cannot send data anywhere.'),
   h('button',{class:'btn main',style:'width:100%',onclick:()=>startScreen('new')},'Create a new contract file'),
   h('button',{class:'btn',style:'width:100%',onclick:e=>busy(e.currentTarget,pickFile,err)},'Open my contract file'),
-  h('button',{class:'link',onclick:sample},'Look around with example data')];
+  h('p',{class:'soft small',id:'slot',hidden:true}),
+  h('button',{class:'link',onclick:sample},'Look around with example data'),h('p',{class:'soft small'},'Version '+VERSION)];
  if(mode==='new'){
-  const cb=h('input',{type:'checkbox',id:'enc',checked:canCrypt,disabled:!canCrypt}),box=h('div',{class:'stack',hidden:!canCrypt},userField('household'),passField('p1','Passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),h('p',{class:'note small'},'There is no reset. If you lose the passphrase, the file cannot be opened again. Save it in your password manager, for example Proton Pass. The user name is only a label for that entry.'));
+  const cb=h('input',{type:'checkbox',id:'enc',checked:canCrypt,disabled:!canCrypt}),box=h('div',{class:'stack',hidden:!canCrypt},userField('household'),passField('p1','Passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),h('p',{class:'note small'},'There is no reset. If you lose the passphrase, the file cannot be opened again. Save it in your password manager, for example Proton Pass. The user name is only a label for that entry.'),keepBox());
   cb.onchange=()=>box.hidden=!cb.checked;
   body=[h('h1',{},'Create a contract file'),h('form',{class:'stack',onsubmit:e=>{e.preventDefault();busy(e.submitter||e.target.querySelector('.main'),()=>create(cb.checked),err)}},
    h('label',{class:'tick'},cb,h('span',{},h('b',{},'Encrypt with a passphrase'),h('br'),h('span',{class:'soft small'},canCrypt?'Your cloud provider only ever sees unreadable text.':'This browser does not allow encryption here, so the file will be readable.'))),box,
    h('div',{class:'row'},h('button',{class:'btn main'},'Create file'),h('button',{type:'button',class:'btn',onclick:()=>startScreen()},'Back')))];
  }
  if(mode==='unlock'){
-  const f=h('form',{class:'stack',onsubmit:e=>{e.preventDefault();busy(f.querySelector('button'),async()=>{const r=await decrypt(env,$('#p1').value);openData({...file,...r})},err)}},
-   userField(),passField('p1','Passphrase','current-password'),h('div',{class:'row'},h('button',{class:'btn main'},'Unlock'),h('button',{type:'button',class:'btn',onclick:()=>startScreen()},'Back')));
+  const f=h('form',{class:'stack',onsubmit:e=>{e.preventDefault();busy(f.querySelector('button'),async()=>{const u=until(),r=await decrypt(env,$('#p1').value);await forget();openData({...file,...r,until:u});remember(S)},err)}},
+   userField(),passField('p1','Passphrase','current-password'),keepBox(),h('div',{class:'row'},h('button',{class:'btn main'},'Unlock'),h('button',{type:'button',class:'btn',onclick:()=>startScreen()},'Back')));
   body=[h('h1',{},'Unlock '+file.name),canCrypt?f:h('p',{class:'err'},'This browser does not allow decryption here. Open the page in another browser.')];
  }
  el.replaceChildren(h('div',{class:'card pad stack'},body,err));
  const i=el.querySelector('input[type=password]');if(i&&mode==='unlock')i.focus();
+ if(mode==='home')recall().then(r=>{
+  const slot=el.querySelector('#slot');if(!r||!slot||S)return;
+  const t=x=>new Date(x).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+  el.querySelector('h1').after(h('button',{class:'btn main',style:'width:100%',onclick:e=>busy(e.currentTarget,()=>resume(r),err)},'Continue with '+r.name));
+  el.querySelectorAll('.btn.main')[1].classList.remove('main');
+  slot.hidden=false;slot.replaceChildren(`Unlocked until ${t(r.until)}. `+(r.handle?'':`Continue uses this browser’s encrypted copy from ${t(r.at)}${r.dirty?', including changes you have not saved to your file':''}. If you changed the file on another device, open the file instead. `),
+   h('br'),h('button',{class:'link',onclick:async()=>{if(r.dirty&&!r.handle&&await ask('Lock now?','Changes you have not saved to your file will be lost.',[['Go back','no','main'],['Lock and lose changes','yes','danger']])!=='yes')return;await forget();startScreen()}},'Lock now'));
+ });
 }
 const TYPES=[{description:'Contract file',accept:{'application/json':['.json']}}];
 function checkPass(){const a=$('#p1').value,b=$('#p2').value;if(a.length<10)throw Error('Use at least 10 characters. A few random words work well.');if(a!==b)throw Error('The two passphrases do not match.');return a}
 async function create(enc){
- const pass=enc?checkPass():null;let handle=null,name='contracts.json';
+ const pass=enc?checkPass():null,u=enc?until():0;let handle=null,name='contracts.json';
  if(window.showSaveFilePicker)try{handle=await showSaveFilePicker({suggestedName:name,types:TYPES});name=handle.name}catch(e){if(e.name==='AbortError')throw e;handle=null}
- S={data:fresh(),lock:pass?await newLock(pass):null,handle,name,dirty:true,last:null};
- enter();if(handle)save();
+ S={data:fresh(),lock:pass?await newLock(pass):null,handle,name,dirty:true,last:null,until:u};
+ await forget();enter();if(handle)save();remember(S);
 }
 async function pickFile(){
  if(window.showOpenFilePicker){
@@ -411,18 +490,19 @@ function settings(){
  const d=$('#dlg'),err=h('p',{class:'err',role:'alert',hidden:true}),ok=h('p',{class:'note',role:'status',hidden:true});d.onclose=null;
  d.replaceChildren(h('div',{class:'stack'},h('h2',{},'Settings'),
   h('label',{class:'f'},h('span',{},'Currency'),h('select',{value:S.data.currency,onchange:async e=>{S.data.currency=e.target.value;changed();const v=formDirty;if(!v)render()}},[...new Set([S.data.currency,...CUR])].map(c=>h('option',{value:c},c)))),
-  !S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed()},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
+  !S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed();remember(S)},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
    h('button',{class:'btn'},S.lock?'Change passphrase':'Encrypt')),err,ok,
-  !S.sample&&h('div',{class:'sec stack'},h('h3',{},'Copies'),h('div',{class:'row'},h('button',{class:'btn',onclick:async()=>download(await serialize(S.data,S.lock),'contracts-backup-'+today()+'.json')},'Download backup'),
-   S.lock&&h('button',{class:'btn',onclick:async()=>{if(await ask('Download a readable copy?','Anyone who gets this copy can read all your contracts. Your main file stays encrypted.',[['Cancel','no','main'],['Download readable copy','yes','danger']])==='yes')download(await serialize(S.data,null),'contracts-readable-'+today()+'.json')}},'Download readable copy'))),
+  !S.sample&&h('div',{class:'sec stack'},h('h3',{},'Copies'),h('div',{class:'row'},h('button',{class:'btn',onclick:async()=>handOver(await serialize(S.data,S.lock),'contracts-backup-'+today()+'.json').catch(()=>{})},'Download backup'),
+   S.lock&&h('button',{class:'btn',onclick:async()=>{if(await ask('Download a readable copy?','Anyone who gets this copy can read all your contracts. Your main file stays encrypted.',[['Cancel','no','main'],['Download readable copy','yes','danger']])==='yes')handOver(await serialize(S.data,null),'contracts-readable-'+today()+'.json').catch(()=>{})}},'Download readable copy'))),
+  h('p',{class:'soft small'},'Version '+VERSION),
   h('button',{class:'btn main',onclick:()=>d.close()},'Done')));
  if(!d.open)d.showModal();
 }
 $('#saveBtn').onclick=save;$('#setBtn').onclick=settings;
 $('#lockBtn').onclick=async()=>{
  if(!await mayLeave())return;await queue;
- if(S.dirty&&!S.sample&&await ask('Close without saving?','Your latest changes are not in the file yet.',[['Go back','no','main'],['Close and lose changes','yes','danger']])!=='yes')return;
- startScreen();
+ if(S.dirty&&!S.sample&&await ask('Lock without saving?','Your latest changes are not in the file yet.',[['Go back','no','main'],['Lock and lose changes','yes','danger']])!=='yes')return;
+ S=null;clearTimeout(endTimer);await forget();startScreen();
 };
 startScreen();
 </script>
