@@ -151,7 +151,7 @@ const CATS = [
 const CUR=['EUR','CHF','GBP','USD','SEK','NOK','DKK','PLN','CZK'];
 const PER={month:['per month',1],quarter:['per quarter',3],half:['every 6 months',6],year:['per year',12],week:['per week',12/52],once:['one-off',0]};
 const UNIT={days:'days',weeks:'weeks',months:'months'};
-const HOUR=36e5, VERSION='1.6.0'; // keep equal to VERSION in sw.js
+const HOUR=36e5, VERSION='1.7.0'; // keep equal to VERSION in sw.js
 const APP='household-contracts', ITER=600000;
 
 /* ---------- Helpers ---------- */
@@ -320,8 +320,8 @@ const dropDraft=()=>store('readwrite',t=>t.delete('draft')).catch(()=>{});
 async function remember(s){
  if(!s||!s.until||!s.lock||Date.now()>=s.until)return;
  try{
-  const dirty=s.dirty,text=s.handle?null:await serialize(s.data,s.lock);if(S!==s)return;
-  await store('readwrite',t=>t.put({until:s.until,name:s.name,handle:s.handle||null,lock:s.lock,text,dirty,at:Date.now()},'now'));
+  const dirty=s.dirty,text=s.handle&&!dirty?null:await serialize(s.data,s.lock);if(S!==s)return;
+  await store('readwrite',t=>t.put({until:s.until,name:s.name,handle:s.handle||null,lock:s.lock,text,dirty,last:s.handle&&dirty?s.last:null,at:Date.now()},'now'));
  }catch{ /* storage unavailable, e.g. private browsing: the passphrase is simply asked again */ }
 }
 /* Every change and every save starts the hour again */
@@ -351,30 +351,32 @@ setInterval(tick,1000);document.addEventListener('visibilitychange',()=>{if(!doc
 setInterval(()=>{if(!S)recall()},60000);
 async function resume(r){
  if(Date.now()>=r.until){await forget();startScreen();throw Error('The hour is over.')}
- let text=r.text;
- if(r.handle){
-  const p={mode:'readwrite'};
+ let text=r.text;const pending=!!(r.handle&&r.dirty&&r.text);
+ if(r.handle&&!pending){
+  const p={mode:autoSave.on?'readwrite':'read'};
   if(await r.handle.queryPermission(p)!=='granted'&&await r.handle.requestPermission(p)!=='granted')throw Error('The browser needs your permission to open the file.');
   text=await(await r.handle.getFile()).text();
  }
- const o=readEnvelope(text),file={name:r.name,handle:r.handle,last:text};
+ const o=readEnvelope(text),file={name:r.name,handle:r.handle,last:pending?r.last:text};
  if(!o.encrypted){await forget();return openData({...file,data:o,lock:null})}
  let data;try{data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.cipher.iv)},r.lock.key,unb64(o.data))))}
  catch{await forget();return startScreen('unlock',o,file)} // passphrase was changed elsewhere
  openData({...file,data,lock:r.lock,until:r.until});
- if(!r.handle&&r.dirty){S.dirty=true;showState()}
+ if(r.dirty&&(pending||!r.handle)){S.dirty=true;showState()}
 }
 const keepBox=()=>h('label',{class:'tick'},h('input',{type:'checkbox',id:'keep',checked:true}),h('span',{},h('b',{},'Stay unlocked for 1 hour'),h('br'),h('span',{class:'soft small'},'In this browser only. Leave this off on a shared device.')));
 const until=()=>$('#keep')&&$('#keep').checked?Date.now()+HOUR:0;
+/* Automatic saving into a connected file: a choice per browser, on by default */
+const autoSave={get on(){try{return localStorage.getItem('mydocman-autosave')!=='0'}catch{return true}},set on(v){try{localStorage.setItem('mydocman-autosave',v?'1':'0')}catch{}}};
 let queue=Promise.resolve();
-function changed(){ if(S.sample)return; S.dirty=true; if(S.until){S.until=Date.now()+HOUR;tick()} if(S.handle)save(); else{showState();remember(S)} }
+function changed(){ if(S.sample)return; S.dirty=true; if(S.until){S.until=Date.now()+HOUR;tick()} if(S.handle&&autoSave.on)save(); else{showState();remember(S)} }
 function showState(){
  $('#saveBtn').hidden=!!S.sample;$('#saveBtn').disabled=!S.dirty;
  if(S.sample)return status('Example data, nothing is saved');
  if(S.dirty)return status('Unsaved changes',true);
  status(S.handle?'Saved to '+S.name:S.downloaded?'Downloaded '+S.name:'Opened '+S.name);
 }
-function save(){const s=S;queue=queue.then(()=>doSave(s)).catch(e=>{if(S===s){S.dirty=true;showState();status('Not saved: '+e.message,true)}});return queue}
+function save(){const s=S;queue=queue.then(()=>doSave(s)).catch(e=>{if(S===s){S.dirty=true;showState();status('Not saved: '+e.message,true);remember(s)}});return queue}
 async function doSave(s){
  if(!s||s.sample||!s.dirty)return;
  if(s.handle){
@@ -446,7 +448,7 @@ async function go(v){if(await mayLeave()){view=v;render();scrollTo(0,0)}}
 const passField=(id,label,ac)=>h('label',{class:'f'},h('span',{},label),h('input',{type:'password',id,name:id==='p2'?'password-repeat':'password',autocomplete:ac||'off'}));
 /* The user name only labels the entry in a password manager. It is not stored in the file and does not unlock anything. */
 const userField=v=>h('label',{class:'f'},h('span',{},'User name'),h('input',{type:'text',id:'user',name:'username',autocomplete:'username',autocapitalize:'none',spellcheck:'false',value:v||''}));
-const busy=async(btn,fn,err)=>{btn.disabled=true;err.hidden=true;try{await fn()}catch(e){if(e.name!=='AbortError'){err.textContent=e.message;err.hidden=false}}btn.disabled=false};
+const busy=async(btn,fn,err)=>{btn.disabled=true;err.hidden=true;try{await fn()}catch(e){if(e.name!=='AbortError'){err.textContent=e.message;err.hidden=false;err.scrollIntoView({block:'nearest'})}}btn.disabled=false};
 function startScreen(mode='home',env,file){
  S=null;formDirty=false;$('#top').hidden=$('#app').hidden=true;const el=$('#start');el.hidden=false;
  const err=h('p',{class:'err',role:'alert',hidden:true});let body;
@@ -477,8 +479,8 @@ function startScreen(mode='home',env,file){
   const t=x=>new Date(x).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
   el.querySelector('h1').after(h('button',{class:'btn main',style:'width:100%',onclick:e=>busy(e.currentTarget,()=>resume(r),err)},'Continue with '+r.name));
   el.querySelectorAll('.btn.main')[1].classList.remove('main');
-  slot.hidden=false;slot.replaceChildren(`Unlocked until ${t(r.until)}. `+(r.handle?'':`Continue uses this browser’s encrypted copy from ${t(r.at)}${r.dirty?', including changes you have not saved to your file':''}. If you changed the file on another device, open the file instead. `),
-   h('br'),h('button',{class:'link',onclick:async()=>{if(r.dirty&&!r.handle&&await ask('Lock now?','Changes you have not saved to your file will be lost.',[['Go back','no','main'],['Lock and lose changes','yes','danger']])!=='yes')return;await forget();startScreen()}},'Lock now'));
+  slot.hidden=false;slot.replaceChildren(`Unlocked until ${t(r.until)}. `+(r.handle?(r.dirty&&r.text?'Includes changes you have not saved to your file. ':''):`Continue uses this browser’s encrypted copy from ${t(r.at)}${r.dirty?', including changes you have not saved to your file':''}. If you changed the file on another device, open the file instead. `),
+   h('br'),h('button',{class:'link',onclick:async()=>{if(r.dirty&&r.text&&await ask('Lock now?','Changes you have not saved to your file will be lost.',[['Go back','no','main'],['Lock and lose changes','yes','danger']])!=='yes')return;await forget();startScreen()}},'Lock now'));
  });
 }
 const TYPES=[{description:'Contract file',accept:{'application/json':['.json']}}];
@@ -879,6 +881,23 @@ const thingsSetup=()=>{const R=S.data.remind;return h('div',{class:'stack',style
   h('li',{},'Things asks for permission the first time. Choose Enable.')),
   h('p',{},'Want a true repeating task? Untick the rounds, add one task, then open it in Things and choose More, then Repeat.'))};
 
+/* ---------- Connected file (Chrome, Edge) ---------- */
+async function moveFile(){
+ const s=S,hd=await showSaveFilePicker({suggestedName:s.name,types:TYPES});if(S!==s)return;await queue;
+ const was={handle:s.handle,name:s.name,last:s.last};s.handle=hd;s.name=hd.name;s.last=null;s.dirty=true;await save();
+ if(s.dirty){Object.assign(s,was);remember(s);showState();throw Error('The file could not be written there, so nothing was changed.')}
+}
+async function disconnectFile(){const s=S;await queue;if(S!==s)return;s.handle=null;s.last=null;s.downloaded=false;showState();await remember(s)}
+function fileSection(err,again){
+ if(!window.showSaveFilePicker)return null;const on=!!S.handle;
+ return h('div',{class:'sec stack'},h('h3',{},'Your file'),
+  h('p',{},on?['Connected to ',h('b',{},S.name),'. The browser does not tell this page which folder it is in.']:'Not connected. “Save file” downloads a copy.'),
+  on&&h('label',{class:'tick'},h('input',{type:'checkbox',checked:autoSave.on,onchange:e=>{autoSave.on=e.target.checked;if(e.target.checked&&S.dirty)save()}}),h('span',{},h('b',{},'Save automatically after each change'),h('br'),h('span',{class:'soft small'},'When off, the file is only written when you press “Save file”.'))),
+  h('div',{class:'row'},h('button',{class:'btn',onclick:e=>busy(e.currentTarget,async()=>{await moveFile();again()},err)},on?'Change location or name':'Connect a file'),
+   on&&h('button',{class:'btn',onclick:e=>busy(e.currentTarget,async()=>{await disconnectFile();again()},err)},'Disconnect')),
+  h('p',{class:'soft small'},on?'Changing the location writes a new file there. The old one stays where it is, so delete it yourself. To withdraw the browser’s permission as well, click the file icon in the address bar, then “Remove access”.':'Connecting asks where to save, then writes to that file directly.'));
+}
+
 /* ---------- Settings ---------- */
 function listEditor(head,items,name,add,rename,remove,placeholder){
  const n=h('input',{type:'text',autocomplete:'off',placeholder,'aria-label':placeholder});
@@ -894,6 +913,7 @@ function settings(){
  const d=$('#dlg'),D0=S.data,C=D0.contracts,top=d.open?d.scrollTop:0,err=h('p',{class:'err',role:'alert',hidden:true}),ok=h('p',{class:'note',role:'status',hidden:true});d.onclose=()=>{if(S)render()};
  d.replaceChildren(h('div',{class:'stack'},h('h2',{},'Settings'),
   h('label',{class:'f'},h('span',{},'Currency'),h('select',{value:S.data.currency,onchange:e=>{S.data.currency=e.target.value;changed()}},[...new Set([S.data.currency,...CUR])].map(c=>h('option',{value:c},c)))),
+  !S.sample&&fileSection(err,settings),
   listEditor('People',D0.people,x=>x.name,v=>D0.people.push({id:uid(),name:v}),(x,i,v)=>x.name=v,
    x=>removeUsed(x.name,C.filter(c=>c.holder===x.id||(c.users||[]).includes(x.id)).length,()=>{D0.people=D0.people.filter(p=>p!==x);for(const c of C){if(c.holder===x.id)c.holder='';c.users=(c.users||[]).filter(u=>u!==x.id)}}),'Add a person'),
   listEditor('Payment methods',D0.payments,x=>x,v=>D0.payments.push(v),(x,i,v)=>{D0.payments[i]=v;for(const c of C)if(c.payment===x)c.payment=v},
@@ -902,8 +922,8 @@ function settings(){
    h('label',{class:'tick'},h('input',{type:'checkbox',checked:D0.remind.neutral,onchange:e=>{D0.remind.neutral=e.target.checked;changed()}}),h('span',{},'Neutral wording, without the provider name')),
    isApple&&['project','tag'].map(k=>h('label',{class:'f'},h('span',{},k==='project'?'Things project':'Things tag'),h('input',{type:'text',autocomplete:'off',value:D0.remind[k],onchange:e=>{const v=e.target.value.trim();if(v||k==='tag')D0.remind[k]=v;changed();settings()}}))),
    isApple&&h('details',{class:'small'},h('summary',{},'Set up Things'),thingsSetup())),
-  !S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed();remember(S)},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
-   h('button',{class:'btn'},S.lock?'Change passphrase':'Encrypt')),err,ok,
+  err,!S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed();remember(S)},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
+   h('button',{class:'btn'},S.lock?'Change passphrase':'Encrypt'),ok),
   !S.sample&&h('div',{class:'sec stack'},h('h3',{},'Copies'),macSafari&&h('p',{class:'soft small'},safariHelp),h('div',{class:'row'},h('button',{class:'btn',onclick:async()=>handOver(await serialize(S.data,S.lock),'contracts-backup-'+today()+'.json').catch(()=>{})},'Download backup'),
    S.lock&&h('button',{class:'btn',onclick:async()=>{if(await ask('Download a readable copy?','Anyone who gets this copy can read all your contracts. Your main file stays encrypted.',[['Cancel','no','main'],['Download readable copy','yes','danger']])==='yes')handOver(await serialize(S.data,null),'contracts-readable-'+today()+'.json').catch(()=>{})}},'Download readable copy'))),
   h('p',{class:'soft small'},'Version '+VERSION),
