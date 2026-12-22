@@ -30,6 +30,7 @@ button{cursor:pointer}
 .btn.main{background:var(--pen);border-color:var(--pen);color:var(--btn)}
 .btn.danger{color:var(--warn)}
 .btn:disabled{opacity:.5;cursor:default}
+a{color:var(--pen)}a.btn{display:inline-block;text-decoration:none}a.btn.main{color:var(--btn)}
 .link{background:none;border:0;padding:10px 0;color:var(--pen);font-weight:600;text-align:left;min-height:44px}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .stack>*+*{margin-top:14px}
@@ -129,7 +130,7 @@ const CATS = [
 const CUR=['EUR','CHF','GBP','USD','SEK','NOK','DKK','PLN','CZK'];
 const PER={month:['per month',1],quarter:['per quarter',3],half:['every 6 months',6],year:['per year',12],week:['per week',12/52],once:['one-off',0]};
 const UNIT={days:'days',weeks:'weeks',months:'months'};
-const HOUR=36e5, VERSION='1.3.0'; // keep equal to VERSION in sw.js
+const HOUR=36e5, VERSION='1.4.0'; // keep equal to VERSION in sw.js
 const APP='household-contracts', ITER=600000;
 
 /* ---------- Helpers ---------- */
@@ -198,12 +199,19 @@ const usersOf=c=>(c.users||[]).map(person).filter(Boolean);
 /* Dates worth a reminder */
 function datesOf(c){
  const n=next(c),o=[];
- if(n.kind==='cancel')o.push({key:'cancel',date:n.date,what:'Cancel by',verb:'Cancel or renegotiate'});
- if(n.kind==='end')o.push({key:'end',date:n.date,what:'Ends',verb:'Contract ends'});
- if(c.review&&c.review>=today())o.push({key:'review',date:c.review,what:'Price check',verb:'Check price'});
+ if(n.kind==='cancel')o.push({key:'cancel',date:n.date,what:'Cancel by',verb:'Review contract cancellation'});
+ if(n.kind==='end')o.push({key:'end',date:n.date,what:'Ends',verb:'Review contract end'});
+ if(c.review&&c.review>=today())o.push({key:'review',date:c.review,what:'Price check',verb:'Review contract price'});
  return o;
 }
-const isSet=(c,d)=>c.reminded&&c.reminded[d.key]===d.date;
+const handed=(c,k)=>[].concat(c.reminded&&c.reminded[k]||[]); // dates already sent to Things or Calendar
+const isSet=(c,d)=>handed(c,d.key).includes(d.date);
+const stale=(c,d)=>isSet(c,d)?[]:handed(c,d.key).filter(x=>x>=today());
+/* The next rounds of a contract that renews for a fixed period */
+function rounds(c,d,n){
+ const o=[d];if(d.key==='cancel'&&c.after==='renews'&&c.renew>0)while(o.length<n){const x=next(c,minus(o[o.length-1].date,-1,'days'));if(x.kind!=='cancel')break;o.push({...d,date:x.date})}
+ return o;
+}
 function monthly(c){
  const cost=priceNow(c);
  if(!cost||!PER[c.per]||c.per==='once')return 0;
@@ -214,9 +222,9 @@ function monthly(c){
 /* ---------- State, encryption, file ---------- */
 let S=null,view={v:'home'},formDirty=false;
 const PAY=['ELV','PayPal','Credit card','Transfer'];
-const fresh=()=>({app:APP,version:1,currency:'EUR',payments:[...PAY],people:[],remind:{lead:14,neutral:false},done:{},contracts:[]});
+const fresh=()=>({app:APP,version:1,currency:'EUR',payments:[...PAY],people:[],remind:{lead:14,neutral:false,project:'MyDocMan',tag:'Privat'},done:{},contracts:[]});
 /* Files from older versions get the newer lists added on opening */
-function upgrade(d){const f=fresh();for(const k of ['currency','payments','people','remind','done'])if(d[k]==null)d[k]=f[k];return d}
+function upgrade(d){const f=fresh();for(const k of ['currency','payments','people','remind','done'])if(d[k]==null)d[k]=f[k];d.remind={...f.remind,...d.remind};return d}
 const canCrypt=!!(window.crypto&&crypto.subtle);
 async function makeKey(pass,salt,iter){
  const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
@@ -556,7 +564,7 @@ function editView(){
   h('fieldset',{class:'sec'},h('legend',{},'People'),S.data.people.length?h('div',{class:'grid'},h('label',{class:'f'},h('span',{},'Contract holder'),holder),h('div',{class:'f'},h('span',{},'Used by'),h('div',{class:'chips'},uBox.map(u=>h('label',{class:'tick'},u[1],u[2]))))):h('p',{class:'soft'},'Add the people in your household under Settings, then choose the holder and users here.')),
   extraSec,
   h('fieldset',{class:'sec'},h('legend',{},'Where to find things'),h('div',{class:'grid'},f('contact','Provider contact',inp('contact',{placeholder:'Phone, email or website'})),f('location','Where the contract is kept',inp('location',{placeholder:'e.g. blue folder, or a file name'})),f('notes','Notes',h('textarea',{value:c.notes||''}),true))),
-  old&&datesOf(old).length&&h('div',{class:'sec stack'},h('p',{class:'small'},datesOf(old).map(d=>h('span',{style:'display:block'},`${d.what} ${fmt(d.date)}: `+(isSet(old,d)?'reminder set':old.reminded&&old.reminded[d.key]?'date changed since the last reminder':'no reminder yet')))),h('button',{type:'button',class:'btn',onclick:async()=>{if(await mayLeave())remindDialog(old)}},'Reminder or calendar')),
+  old&&datesOf(old).length&&h('div',{class:'sec stack'},h('p',{class:'small'},datesOf(old).map(d=>h('span',{style:'display:block'},`${d.what} ${fmt(d.date)}: `+(isSet(old,d)?'task sent':stale(old,d).length?'date changed since the last task':'no task yet')))),h('button',{type:'button',class:'btn',onclick:async()=>{if(await mayLeave())remindDialog(old)}},'Things or calendar')),
   err,h('div',{class:'row'},h('button',{class:'btn main'},'Save contract'),h('button',{type:'button',class:'btn',onclick:()=>go(back)},'Cancel'),
    old&&h('button',{type:'button',class:'btn danger',onclick:async()=>{
     if(await ask('Delete this contract?',title(old)+' will be removed from your file.',[['Keep it','no','main'],['Delete','yes','danger']])!=='yes')return;
@@ -566,12 +574,18 @@ function editView(){
  return h('div',{class:'stack'},h('button',{class:'link',onclick:()=>go(back)},'‹ '+(back.v==='table'?'Table':has?cat(view.cat).name:'Overview')),!old&&view.cat&&!has&&h('div',{class:'card pad'},doneTick(view.cat)),form);
 }
 
-/* ---------- Reminders and calendar ----------
-   A web page cannot write to Apple Reminders itself. It hands title and date to a shortcut on the device. */
-const SHORTCUT='Contract reminder';
-let openUrl=u=>{location.href=u};
-const isApple=/iPhone|iPad|Macintosh/.test(navigator.userAgent);
-const dateTitle=(c,d)=>S.data.remind.neutral?'Contract check':`${d.verb}: ${title(c)}`;
+/* ---------- Things and calendar ----------
+   Plain links that open the Things app on this device: https://culturedcode.com/things/support/articles/2803573/
+   Things links cannot create repeating to-dos, so renewing contracts can add several rounds at once. */
+const isApple=/iPhone|iPad|Macintosh/.test(navigator.userAgent),ROUNDS=3;
+let useRounds=true;
+const enc=o=>Object.entries(o).filter(e=>e[1]).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+function thingsLink(c,ds){
+ const R=S.data.remind,todo=d=>({title:dateTitle(c,d),notes:`${d.what} ${fmt(d.date)}`,when:leadDate(d.date)+'@09:00',deadline:d.date,list:R.project});
+ if(ds.length===1)return 'things:///add?'+enc({...todo(ds[0]),tags:R.tag});
+ return 'things:///json?data='+encodeURIComponent(JSON.stringify(ds.map(d=>({type:'to-do',attributes:{...todo(d),...(R.tag?{tags:[R.tag]}:{})}}))));
+}
+const dateTitle=(c,d)=>S.data.remind.neutral?d.verb:`${d.verb}: ${title(c)}`;
 /* Reminder day: some days ahead, but never in the past and never after the date itself */
 function leadDate(d,now=today()){const w=minus(d,S.data.remind.lead,'days');if(w>now)return w;const t=minus(now,-1,'days');return t<d?t:d}
 function ics(c,ds){
@@ -583,17 +597,22 @@ function ics(c,ds){
 }
 function remindDialog(c){
  const d=$('#dlg'),err=h('p',{class:'err',role:'alert',hidden:true});d.onclose=()=>{if(S&&!formDirty)render()};
- const mark=(x)=>{const cur=S.data.contracts.find(k=>k.id===c.id);if(cur){cur.reminded={...cur.reminded,[x.key]:x.date};c=cur;changed()}remindDialog(c)};
+ const mark=(x,ds=[x])=>{const cur=S.data.contracts.find(k=>k.id===c.id);if(cur){cur.reminded={...cur.reminded,[x.key]:ds.map(y=>y.date)};c=cur;changed()}remindDialog(c)};
  d.replaceChildren(h('div',{class:'stack'},h('h2',{},'Add dates for '+title(c)),
-  datesOf(c).map(x=>h('div',{class:'sec stack'},h('p',{},h('b',{},`${x.what} ${fmt(x.date)}`),h('br'),h('span',{class:'soft small'},isSet(c,x)?'Handed over already':c.reminded&&c.reminded[x.key]?`Your earlier entry says ${fmt(c.reminded[x.key])}. Remove that one yourself.`:`Reminds you on ${fmt(leadDate(x.date))}`)),
-   h('div',{class:'row'},isApple&&h('button',{class:'btn main',onclick:()=>{openUrl(`shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}&input=text&text=${encodeURIComponent(dateTitle(c,x)+(S.data.remind.neutral?'':' ('+x.what.toLowerCase()+' '+fmt(x.date)+')')+'\n'+leadDate(x.date)+' 09:00')}`);mark(x)}},'Apple Reminders'),
-    h('button',{class:'btn'+(isApple?'':' main'),onclick:e=>busy(e.currentTarget,async()=>{await handOver(ics(c,[x]),'contract-date.ics','text/calendar');mark(x)},err)},'Calendar')))),
-  err,isApple&&h('details',{class:'small'},h('summary',{},'First time? Set up Apple Reminders'),setupSteps()),
-  h('p',{class:'soft small'},'The entry is stored outside your encrypted file, in Reminders or Calendar.'+(S.data.remind.neutral?'':' It names the provider. Settings has a neutral wording.')),
+  datesOf(c).map(x=>{const more=rounds(c,x,ROUNDS),ds=useRounds?more:[x];return h('div',{class:'sec stack'},h('p',{},h('b',{},`${x.what} ${fmt(x.date)}`),h('br'),h('span',{class:'soft small'},isSet(c,x)?'Sent already. Sending again creates a second entry.':(stale(c,x).length?`An earlier entry says ${stale(c,x).map(fmt).join(', ')}. Delete it yourself. `:'')+`Reminds you on ${fmt(leadDate(x.date))}`)),
+   isApple&&more.length>1&&h('label',{class:'tick'},h('input',{type:'checkbox',checked:useRounds,onchange:e=>{useRounds=e.target.checked;remindDialog(c)}}),h('span',{},h('b',{},`Add the next ${more.length} rounds to Things`),h('br'),h('span',{class:'soft small'},more.map(y=>fmt(y.date)).join(', ')))),
+   h('div',{class:'row'},isApple&&h('a',{class:'btn main',href:thingsLink(c,ds),onclick:()=>setTimeout(()=>mark(x,ds))},'Add to Things'),
+    h('button',{class:'btn'+(isApple?'':' main'),onclick:e=>busy(e.currentTarget,async()=>{await handOver(ics(c,[x]),'contract-date.ics','text/calendar');mark(x)},err)},'Calendar')))}),
+  err,isApple&&h('details',{class:'small'},h('summary',{},'First time? Set up Things'),thingsSetup()),
+  h('p',{class:'soft small'},'The entry is stored outside your encrypted file, in Things or Calendar.'+(S.data.remind.neutral?'':' It names the provider. Settings has a neutral wording.')),
   h('button',{class:'btn',onclick:()=>d.close()},'Done')));
  if(!d.open)d.showModal();
 }
-const setupSteps=()=>h('ol',{class:'steps'},['Open the Shortcuts app and create a new shortcut named exactly “'+SHORTCUT+'”.','Add “Split Text”. Set it to split the Shortcut Input by New Lines.','Add “Get Item from List” and choose First Item.','Add “Get Item from List” again. Choose Last Item, and set the list to Split Text.','Add “Add New Reminder”. Use the first item as the text. Turn on the alert and use the last item as its time.'].map(t=>h('li',{},t)));
+const thingsSetup=()=>{const R=S.data.remind;return h('div',{class:'stack',style:'padding-top:10px'},h('ol',{class:'steps'},
+  h('li',{},`Create the project “${R.project}” once, unless you already have it. `,h('a',{href:'things:///add-project?'+enc({title:R.project,tags:R.tag})},'Create it in Things')),
+  R.tag&&h('li',{},`Make sure the tag “${R.tag}” exists in Things. Things ignores tags it does not know.`),
+  h('li',{},'Things asks for permission the first time. Choose Enable.')),
+  h('p',{},'Want a true repeating task? Untick the rounds, add one task, then open it in Things and choose More, then Repeat.'))};
 
 /* ---------- Settings ---------- */
 function listEditor(head,items,name,add,rename,remove,placeholder){
@@ -614,9 +633,10 @@ function settings(){
    x=>removeUsed(x.name,C.filter(c=>c.holder===x.id||(c.users||[]).includes(x.id)).length,()=>{D0.people=D0.people.filter(p=>p!==x);for(const c of C){if(c.holder===x.id)c.holder='';c.users=(c.users||[]).filter(u=>u!==x.id)}}),'Add a person'),
   listEditor('Payment methods',D0.payments,x=>x,v=>D0.payments.push(v),(x,i,v)=>{D0.payments[i]=v;for(const c of C)if(c.payment===x)c.payment=v},
    (x,i)=>removeUsed(x,C.filter(c=>c.payment===x).length,()=>{D0.payments.splice(i,1);for(const c of C)if(c.payment===x)c.payment=''}),'Add a payment method'),
-  h('div',{class:'sec stack'},h('h3',{},'Reminders'),h('label',{class:'f'},h('span',{},'Remind me'),h('select',{value:String(D0.remind.lead),onchange:e=>{D0.remind.lead=Number(e.target.value);changed()}},[[0,'On the day'],[7,'7 days before'],[14,'14 days before'],[30,'30 days before'],[60,'60 days before']].map(([v,t])=>h('option',{value:String(v)},t)))),
+  h('div',{class:'sec stack'},h('h3',{},'Things and calendar'),h('label',{class:'f'},h('span',{},'Remind me'),h('select',{value:String(D0.remind.lead),onchange:e=>{D0.remind.lead=Number(e.target.value);changed()}},[[0,'On the day'],[7,'7 days before'],[14,'14 days before'],[30,'30 days before'],[60,'60 days before']].map(([v,t])=>h('option',{value:String(v)},t)))),
    h('label',{class:'tick'},h('input',{type:'checkbox',checked:D0.remind.neutral,onchange:e=>{D0.remind.neutral=e.target.checked;changed()}}),h('span',{},'Neutral wording, without the provider name')),
-   isApple&&h('details',{class:'small'},h('summary',{},'Set up Apple Reminders'),setupSteps())),
+   isApple&&['project','tag'].map(k=>h('label',{class:'f'},h('span',{},k==='project'?'Things project':'Things tag'),h('input',{type:'text',autocomplete:'off',value:D0.remind[k],onchange:e=>{const v=e.target.value.trim();if(v||k==='tag')D0.remind[k]=v;changed();settings()}}))),
+   isApple&&h('details',{class:'small'},h('summary',{},'Set up Things'),thingsSetup())),
   !S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed();remember(S)},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
    h('button',{class:'btn'},S.lock?'Change passphrase':'Encrypt')),err,ok,
   !S.sample&&h('div',{class:'sec stack'},h('h3',{},'Copies'),h('div',{class:'row'},h('button',{class:'btn',onclick:async()=>handOver(await serialize(S.data,S.lock),'contracts-backup-'+today()+'.json').catch(()=>{})},'Download backup'),

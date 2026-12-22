@@ -1,6 +1,6 @@
 /* Keeps the empty app available offline and delivers new versions. It never sees contract data.
    To release: change VERSION here and in index.html to the same value. */
-const VERSION='1.3.0', PREFIX='mydocman-', CACHE=PREFIX+VERSION;
+const VERSION='1.4.0', PREFIX='mydocman-', CACHE=PREFIX+VERSION;
 const FILES=['manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
   // The version in the address avoids an old copy from GitHub's own cache.
