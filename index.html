@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- This policy makes the browser block every network request from this page. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Household contracts</title>
+<style>
+:root{color-scheme:light dark;
+ --bg:#eef1f4;--card:#fff;--ink:#17202b;--soft:#566373;--line:#d3dae1;--pen:#1d46c2;--penbg:#e6ecfb;--warn:#9a3412;--warnbg:#fdeee4;--btn:#fff}
+@media(prefers-color-scheme:dark){:root{
+ --bg:#11161c;--card:#1a2129;--ink:#e9eef3;--soft:#a0adba;--line:#34404c;--pen:#9db6ff;--penbg:#222f52;--warn:#ffb48a;--warnbg:#3d271b;--btn:#11161c}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3,p{margin:0}
+h1{font-size:1.35rem;line-height:1.2;letter-spacing:-.01em}
+h2{font-size:1.3rem;line-height:1.25;letter-spacing:-.01em}
+h3{font-size:1rem}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--pen);outline-offset:2px}
+.soft{color:var(--soft)}.small{font-size:.875rem}
+.btn{min-height:44px;padding:9px 16px;border-radius:8px;border:1px solid var(--line);background:var(--card);font-weight:600}
+.btn.main{background:var(--pen);border-color:var(--pen);color:var(--btn)}
+.btn.danger{color:var(--warn)}
+.btn:disabled{opacity:.5;cursor:default}
+.link{background:none;border:0;padding:10px 0;color:var(--pen);font-weight:600;text-align:left;min-height:44px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.stack>*+*{margin-top:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px}
+.pad{padding:18px}
+header{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line)}
+header .in{max-width:1080px;margin:auto;padding:8px 16px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#status{font-size:.875rem;color:var(--soft)}
+#status.warn{color:var(--warn);font-weight:600}
+#app{max-width:1080px;margin:auto;padding:18px 16px 60px;display:grid;gap:18px}
+#side,#main{min-width:0}
+@media(min-width:860px){#app{grid-template-columns:380px 1fr;align-items:start}}
+@media(max-width:859px){#app.inner #side{display:none}}
+@media(max-width:859px){header .row{display:contents}header h1{flex:1;font-size:1.1rem}#status{order:3;width:100%}header .btn{padding:7px 12px}}
+#start{max-width:520px;margin:6vh auto;padding:0 16px 40px}
+.check{list-style:none;margin:0;padding:0}
+.check li+li{border-top:1px solid var(--line)}
+.check button{width:100%;display:flex;align-items:center;gap:14px;padding:11px 16px;min-height:60px;background:none;border:0;text-align:left}
+.check button:hover,.check button[aria-current=true]{background:var(--penbg)}
+.check li:last-child button{border-radius:0 0 12px 12px}
+.check .t{flex:1;min-width:0}.check b{display:block;font-weight:600}
+.box{flex:none;width:44px;height:30px}
+.box rect{fill:none;stroke:var(--soft);stroke-width:2}
+.box path{fill:none;stroke:var(--pen);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.items{list-style:none;margin:0;padding:0}
+.items li+li{border-top:1px solid var(--line)}
+.items button{width:100%;display:flex;justify-content:space-between;gap:14px;padding:13px 18px;background:none;border:0;text-align:left;min-height:56px}
+.items button:hover{background:var(--penbg)}
+.items .l{min-width:0;overflow-wrap:anywhere}.items b{display:block}
+.items .r{text-align:right;flex:none;max-width:48%;font-variant-numeric:tabular-nums}
+.soon{color:var(--warn);font-weight:600}
+.sum{font-size:1.9rem;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+label.f,.f{display:block}
+.f>span{display:block;font-weight:600;font-size:.92rem;margin-bottom:5px}
+input:not([type=checkbox]),select,textarea{width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--soft);border-radius:8px;background:var(--card)}
+textarea{min-height:84px;resize:vertical}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.wide{grid-column:1/-1}
+@media(max-width:520px){.grid{grid-template-columns:minmax(0,1fr)}}
+.duo{display:grid;grid-template-columns:1fr 1.4fr;gap:8px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+legend{font-weight:700;padding:0;margin-bottom:10px}
+.sec{border-top:1px solid var(--line);padding-top:18px}
+.note{background:var(--penbg);border-radius:8px;padding:11px 14px}
+.err{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:11px 14px;font-weight:600}
+.tick{display:flex;gap:12px;align-items:flex-start;min-height:44px;padding:8px 0}
+.tick input{width:22px;height:22px;flex:none;margin:1px 0 0;accent-color:var(--pen)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:20px;width:min(440px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(8,14,22,.5)}
+</style>
+</head>
+<body>
+<header id="top" hidden><div class="in">
+ <h1>Household contracts</h1>
+ <div class="row"><span id="status" role="status"></span>
+ <button class="btn main" id="saveBtn">Save file</button>
+ <button class="btn" id="setBtn">Settings</button>
+ <button class="btn" id="lockBtn">Close</button></div>
+</div></header>
+<div id="start"></div>
+<main id="app" hidden><section id="side" aria-label="Checklist"></section><section id="main"></section></main>
+<dialog id="dlg"></dialog>
+<noscript><p style="padding:20px">This page needs JavaScript. If you opened it in a file preview, open it in a web browser instead.</p></noscript>
+<script>
+'use strict';
+/* ---------- Categories: add or edit here ---------- */
+const CATS = [
+ {id:'electricity',name:'Electricity',extra:[['meter','Meter number'],['kwh','Price per kWh'],['usage','Yearly usage (kWh)']]},
+ {id:'water',name:'Water',extra:[['meter','Meter number'],['unit','Price per m³']]},
+ {id:'heating',name:'Heating',extra:[['type','Type',['Gas','District heating','Oil','Heat pump','Pellets','Maintenance']],['meter','Meter number'],['kwh','Price per unit']]},
+ {id:'trash',name:'Trash',extra:[['bins','Bins and sizes'],['pickup','Collection days']]},
+ {id:'insurance',name:'Insurance',extra:[['type','Type',['Personal liability','Home contents','Building','Car','Health','Life','Disability','Legal','Travel','Pet']],['who','Who or what is insured'],['cover','Sum insured'],['excess','Excess / deductible']]},
+ {id:'phone',name:'Phone & internet',extra:[['type','Type',['Mobile','Landline','Internet','Internet and landline','TV']],['number','Phone number'],['speed','Data volume or speed']]},
+ {id:'subscriptions',name:'Subscriptions',extra:[['type','Type',['Streaming','Music','News','Software','Cloud storage','Gym','Membership','Delivery']],['account','Account or email used']]},
+ {id:'financing',name:'Financing',extra:[['type','Type',['Mortgage','Car loan','Personal loan','Leasing','Instalment plan']],['amount','Original amount'],['rate','Interest rate'],['fixed','Rate fixed until']]},
+ {id:'savings',name:'Savings',extra:[['type','Type',['Savings account','Fixed deposit','Savings plan','Pension','Building savings']],['rate','Interest rate'],['target','Target amount']]},
+ {id:'other',name:'Other',extra:[]}
+];
+const CUR=['EUR','CHF','GBP','USD','SEK','NOK','DKK','PLN','CZK'];
+const PER={month:['per month',1],quarter:['per quarter',3],half:['every 6 months',6],year:['per year',12],week:['per week',12/52],once:['one-off',0]};
+const UNIT={days:'days',weeks:'weeks',months:'months'};
+const APP='household-contracts', ITER=600000;
+
+/* ---------- Helpers ---------- */
+const $=s=>document.querySelector(s);
+function h(tag,props,...kids){
+ const e=document.createElement(tag);
+ for(const [k,v] of Object.entries(props||{})){
+  if(v==null||v===false)continue;
+  if(k.startsWith('on'))e.addEventListener(k.slice(2),v);
+  else if(k==='value')e.value=v; else if(k==='checked')e.checked=!!v;
+  else e.setAttribute(k,v===true?'':v);
+ }
+ for(const c of kids.flat(9)) if(c!=null&&c!==false) e.append(c);
+ if(tag==='select'&&props&&props.value!=null)e.value=props.value;
+ return e;
+}
+const cat=id=>CATS.find(c=>c.id===id)||CATS[CATS.length-1];
+const b64=u=>{let s='';for(const x of new Uint8Array(u))s+=String.fromCharCode(x);return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const uid=()=>b64(crypto.getRandomValues(new Uint8Array(9))).replace(/\W/g,'x');
+const plural=(n,u)=>n+' '+(n===1?u.replace(/s$/,''):u);
+function money(n){return new Intl.NumberFormat(undefined,{style:'currency',currency:S.data.currency}).format(n)}
+function parseMoney(s){
+ s=String(s).trim(); if(!s)return null; s=s.replace(/[^\d.,-]/g,''); if(!s)return NaN;
+ const i=Math.max(s.lastIndexOf('.'),s.lastIndexOf(','));
+ if(i>=0){
+  const seps=s.match(/[.,]/g), tail=s.length-i-1, mixed=new Set(seps).size>1;
+  // 1.234 and 1.234.567 are thousands; 12,5 / 12.50 / 1.234,56 are decimals
+  if((!mixed&&(seps.length>1||tail===3)))s=s.replace(/[.,]/g,'');
+  else s=s.slice(0,i).replace(/[.,]/g,'')+'.'+s.slice(i+1);
+ }
+ const n=Number(s); return Number.isFinite(n)&&n>=0?n:NaN;
+}
+/* dates are plain YYYY-MM-DD strings, calculated in UTC to avoid time-zone shifts */
+const D=s=>new Date(s+'T00:00:00Z'), iso=d=>d.toISOString().slice(0,10);
+const today=()=>{const d=new Date();return iso(new Date(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())))};
+const fmt=s=>D(s).toLocaleDateString(undefined,{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+const days=(a,b)=>Math.round((D(b)-D(a))/864e5);
+function addMonths(s,n){
+ const d=D(s),y=d.getUTCFullYear(),m=d.getUTCMonth()+n;
+ const last=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+ return iso(new Date(Date.UTC(y,m,Math.min(d.getUTCDate(),last))));
+}
+function minus(s,n,u){
+ if(!n)return s; if(u==='months')return addMonths(s,-n);
+ const d=D(s);d.setUTCDate(d.getUTCDate()-n*(u==='weeks'?7:1));return iso(d);
+}
+/* What happens next with a contract */
+function next(c,now=today()){
+ const n=c.notice||0,u=c.noticeUnit||'months',wn=c.notice?', '+plural(n,UNIT[u])+' notice':'';
+ if(!c.end)return{kind:'open',text:'Open-ended'+wn};
+ if(c.after==='ends')return c.end<now?{kind:'ended',text:'Ended '+fmt(c.end)}:{kind:'end',date:c.end,text:'Ends '+fmt(c.end)};
+ let end=c.end,by=minus(end,n,u);
+ if(c.after==='renews'&&c.renew>0)for(let k=1;by<now&&k<2000;k++){end=addMonths(c.end,k*c.renew);by=minus(end,n,u)}
+ if(by>=now)return{kind:'cancel',date:by,end,text:'Cancel by '+fmt(by)};
+ if(c.after==='open')return{kind:'open',text:'Can be cancelled any time'+wn};
+ return{kind:'check',text:end<now?'End date passed, check if it renewed':'Cancel-by date passed '+fmt(by)};
+}
+function monthly(c){
+ if(!c.cost||!PER[c.per]||c.per==='once')return 0;
+ const n=next(c); if(n.kind==='ended'||(c.start&&c.start>today()))return 0;
+ return c.per==='week'?c.cost*52/12:c.cost/PER[c.per][1];
+}
+
+/* ---------- State, encryption, file ---------- */
+let S=null,view={v:'home'},formDirty=false;
+const fresh=()=>({app:APP,version:1,currency:'EUR',done:{},contracts:[]});
+const canCrypt=!!(window.crypto&&crypto.subtle);
+async function makeKey(pass,salt,iter){
+ const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass.normalize('NFC')),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function newLock(pass){const salt=crypto.getRandomValues(new Uint8Array(16));return{key:await makeKey(pass,salt,ITER),salt,iter:ITER}}
+async function serialize(data,lock){
+ if(!lock)return JSON.stringify(data,null,2);
+ const iv=crypto.getRandomValues(new Uint8Array(12));
+ const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},lock.key,new TextEncoder().encode(JSON.stringify(data)));
+ return JSON.stringify({app:APP,version:1,encrypted:true,kdf:{name:'PBKDF2',hash:'SHA-256',iterations:lock.iter,salt:b64(lock.salt)},cipher:{name:'AES-GCM',iv:b64(iv)},data:b64(ct)},null,2);
+}
+function readEnvelope(text){
+ let o;try{o=JSON.parse(text)}catch{throw Error('This file is not valid JSON. It may be damaged or still syncing.')}
+ if(!o||o.app!==APP)throw Error('This JSON file was not made by this app.');
+ if(o.version>1)throw Error('This file was made by a newer version of this app.');
+ if(!o.encrypted&&!Array.isArray(o.contracts))throw Error('The contract list is missing from this file.');
+ return o;
+}
+async function decrypt(o,pass){
+ const salt=unb64(o.kdf.salt),iter=Math.min(Number(o.kdf.iterations),1e7),key=await makeKey(pass,salt,iter);
+ let pt;try{pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.cipher.iv)},key,unb64(o.data))}
+ catch{throw Error('That passphrase does not open this file.')}
+ return{data:JSON.parse(new TextDecoder().decode(pt)),lock:{key,salt,iter}};
+}
+function status(text,warn){$('#status').textContent=text;$('#status').className=warn?'warn':''}
+let queue=Promise.resolve();
+function changed(){ if(S.sample)return; S.dirty=true; if(S.handle)save(); else showState(); }
+function showState(){
+ $('#saveBtn').hidden=S.sample||!!(S.handle&&!S.dirty)||(!S.handle&&!S.dirty);
+ if(S.sample)return status('Example data, nothing is saved');
+ if(S.dirty)return status('Unsaved changes',true);
+ status(S.handle?'Saved to '+S.name:S.downloaded?'Downloaded '+S.name:'Opened '+S.name);
+}
+function save(){const s=S;queue=queue.then(()=>doSave(s)).catch(e=>{if(S===s){S.dirty=true;showState();status('Not saved: '+e.message,true)}});return queue}
+async function doSave(s){
+ if(!s||s.sample||!s.dirty)return;
+ if(s.handle){
+  const p={mode:'readwrite'};
+  if(await s.handle.queryPermission(p)!=='granted'&&await s.handle.requestPermission(p)!=='granted')throw Error('permission to write the file was declined');
+  // Did another device change the synced file since we read it?
+  let disk=null;try{disk=await(await s.handle.getFile()).text()}catch(e){if(e.name!=='NotFoundError')throw e}
+  if(disk!==null&&s.last!=null&&disk!==s.last){
+   const a=await ask('This file changed somewhere else','Another device or program updated '+s.name+' after you opened it. Saving now would replace those changes.',[['Do not save','no','main'],['Replace with my version','yes','danger']]);
+   if(a!=='yes')throw Error('the file changed elsewhere');
+  }
+  s.dirty=false;
+  const text=await serialize(s.data,s.lock);
+  try{const w=await s.handle.createWritable();await w.write(text);await w.close()}catch(e){s.dirty=true;throw e}
+  s.last=text;
+ }else{download(await serialize(s.data,s.lock),s.name);s.dirty=false;s.downloaded=true}
+ if(S===s)showState();
+}
+function download(text,name){
+ const u=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+ const a=h('a',{href:u,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
+addEventListener('beforeunload',e=>{if(S&&!S.sample&&(S.dirty||formDirty))e.preventDefault()});
+
+/* ---------- Dialogs ---------- */
+function ask(title,text,buttons){return new Promise(res=>{
+ const d=$('#dlg');let r=null;
+ d.replaceChildren(h('div',{class:'stack'},h('h2',{},title),h('p',{},text),h('div',{class:'row'},buttons.map(([t,v,c])=>h('button',{class:'btn '+(c||''),onclick:()=>{r=v;d.close()}},t)))));
+ d.onclose=()=>res(r);d.showModal();
+})}
+async function mayLeave(){
+ if(!formDirty)return true;
+ const a=await ask('Discard this entry?','What you typed for this contract has not been kept yet.',[['Keep editing','no','main'],['Discard','yes','danger']]);
+ if(a==='yes'){formDirty=false;return true}return false;
+}
+async function go(v){if(await mayLeave()){view=v;render();scrollTo(0,0)}}
+
+/* ---------- Start screen ---------- */
+const passField=(id,label,ac)=>h('label',{class:'f'},h('span',{},label),h('input',{type:'password',id,name:id==='p2'?'password-repeat':'password',autocomplete:ac||'off'}));
+/* The user name only labels the entry in a password manager. It is not stored in the file and does not unlock anything. */
+const userField=v=>h('label',{class:'f'},h('span',{},'User name'),h('input',{type:'text',id:'user',name:'username',autocomplete:'username',autocapitalize:'none',spellcheck:'false',value:v||''}));
+const busy=async(btn,fn,err)=>{btn.disabled=true;err.hidden=true;try{await fn()}catch(e){if(e.name!=='AbortError'){err.textContent=e.message;err.hidden=false}}btn.disabled=false};
+function startScreen(mode='home',env,file){
+ S=null;formDirty=false;$('#top').hidden=$('#app').hidden=true;const el=$('#start');el.hidden=false;
+ const err=h('p',{class:'err',role:'alert',hidden:true});let body;
+ if(mode==='home')body=[h('h1',{},'Household contracts'),
+  h('p',{class:'soft'},'Your contracts live in one JSON file that you keep wherever you like. This page cannot send data anywhere and keeps nothing itself.'),
+  h('button',{class:'btn main',style:'width:100%',onclick:()=>startScreen('new')},'Create a new contract file'),
+  h('button',{class:'btn',style:'width:100%',onclick:e=>busy(e.currentTarget,pickFile,err)},'Open my contract file'),
+  h('button',{class:'link',onclick:sample},'Look around with example data')];
+ if(mode==='new'){
+  const cb=h('input',{type:'checkbox',id:'enc',checked:canCrypt,disabled:!canCrypt}),box=h('div',{class:'stack',hidden:!canCrypt},userField('household'),passField('p1','Passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),h('p',{class:'note small'},'There is no reset. If you lose the passphrase, the file cannot be opened again. Save it in your password manager, for example Proton Pass. The user name is only a label for that entry.'));
+  cb.onchange=()=>box.hidden=!cb.checked;
+  body=[h('h1',{},'Create a contract file'),h('form',{class:'stack',onsubmit:e=>{e.preventDefault();busy(e.submitter||e.target.querySelector('.main'),()=>create(cb.checked),err)}},
+   h('label',{class:'tick'},cb,h('span',{},h('b',{},'Encrypt with a passphrase'),h('br'),h('span',{class:'soft small'},canCrypt?'Your cloud provider only ever sees unreadable text.':'This browser does not allow encryption here, so the file will be readable.'))),box,
+   h('div',{class:'row'},h('button',{class:'btn main'},'Create file'),h('button',{type:'button',class:'btn',onclick:()=>startScreen()},'Back')))];
+ }
+ if(mode==='unlock'){
+  const f=h('form',{class:'stack',onsubmit:e=>{e.preventDefault();busy(f.querySelector('button'),async()=>{const r=await decrypt(env,$('#p1').value);openData({...file,...r})},err)}},
+   userField(),passField('p1','Passphrase','current-password'),h('div',{class:'row'},h('button',{class:'btn main'},'Unlock'),h('button',{type:'button',class:'btn',onclick:()=>startScreen()},'Back')));
+  body=[h('h1',{},'Unlock '+file.name),canCrypt?f:h('p',{class:'err'},'This browser does not allow decryption here. Open the page in another browser.')];
+ }
+ el.replaceChildren(h('div',{class:'card pad stack'},body,err));
+ const i=el.querySelector('input[type=password]');if(i&&mode==='unlock')i.focus();
+}
+const TYPES=[{description:'Contract file',accept:{'application/json':['.json']}}];
+function checkPass(){const a=$('#p1').value,b=$('#p2').value;if(a.length<10)throw Error('Use at least 10 characters. A few random words work well.');if(a!==b)throw Error('The two passphrases do not match.');return a}
+async function create(enc){
+ const pass=enc?checkPass():null;let handle=null,name='contracts.json';
+ if(window.showSaveFilePicker)try{handle=await showSaveFilePicker({suggestedName:name,types:TYPES});name=handle.name}catch(e){if(e.name==='AbortError')throw e;handle=null}
+ S={data:fresh(),lock:pass?await newLock(pass):null,handle,name,dirty:true,last:null};
+ enter();if(handle)save();
+}
+async function pickFile(){
+ if(window.showOpenFilePicker){
+  let hd;try{[hd]=await showOpenFilePicker({types:TYPES})}catch(e){if(e.name==='AbortError')throw e}
+  if(hd)return loaded(await(await hd.getFile()).text(),hd.name,hd);
+ }
+ const i=h('input',{type:'file',accept:'.json,application/json',hidden:true});document.body.append(i);
+ i.onchange=async()=>{const f=i.files[0];i.remove();if(f)try{loaded(await f.text(),f.name,null)}catch(e){startScreen();const x=$('#start .err');x.textContent=e.message;x.hidden=false}};
+ i.click();
+}
+function loaded(text,name,handle){
+ const o=readEnvelope(text),file={name,handle,last:text};
+ if(o.encrypted)startScreen('unlock',o,file);else openData({...file,data:o,lock:null});
+}
+function openData(s){S={...s,dirty:false};S.data.done=S.data.done||{};S.data.currency=S.data.currency||'EUR';enter()}
+function enter(){$('#start').hidden=true;$('#start').replaceChildren();$('#top').hidden=$('#app').hidden=false;view={v:'home'};render();showState()}
+function sample(){
+ const t=today(),c=(cat,provider,o)=>({id:uid(),cat,provider,x:{},...o});
+ S={sample:true,name:'',data:{...fresh(),done:{insurance:true,water:true},contracts:[
+  c('electricity','Example Energy',{service:'Green electricity, whole flat',start:addMonths(t,-10),end:addMonths(t,2),notice:1,noticeUnit:'months',after:'renews',renew:12,cost:74,per:'month'}),
+  c('phone','Example Mobile',{service:'Mobile plan, 20 GB',start:addMonths(t,-20),end:addMonths(t,4),notice:1,noticeUnit:'months',after:'open',cost:19.99,per:'month',x:{type:'Mobile'}}),
+  c('phone','Example Fibre',{service:'Internet 250 Mbit/s',start:addMonths(t,-30),notice:1,noticeUnit:'months',cost:44.9,per:'month',x:{type:'Internet'}}),
+  c('insurance','Sample Mutual',{service:'Personal liability, family',start:addMonths(t,-14),end:addMonths(t,10),notice:3,noticeUnit:'months',after:'renews',renew:12,cost:68,per:'year',x:{type:'Personal liability'}}),
+  c('savings','Sample Bank',{service:'Monthly savings plan',start:addMonths(t,-6),cost:150,per:'month',x:{type:'Savings plan'}})
+ ]}};enter();
+}
+
+/* ---------- Main screens ---------- */
+function boxSvg(n){
+ const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 44 30');s.setAttribute('class','box');s.setAttribute('aria-hidden','true');
+ s.innerHTML='<rect x="3" y="5" width="22" height="22" rx="4"/>'+(n>0?'<path d="M8 16l6 6L27 5"/>':'')+(n>1?'<path d="M20 20l2.500 2.500L37 5"/>':'');return s;
+}
+const inCat=id=>S.data.contracts.filter(c=>c.cat===id);
+const title=c=>c.provider||c.service||cat(c.cat).name;
+function render(){
+ $('#app').className=view.v==='home'?'':'inner';
+ const total=CATS.length-1,done=CATS.filter(c=>c.id!=='other'&&S.data.done[c.id]).length;
+ $('#side').replaceChildren(h('div',{class:'card'},
+  h('div',{class:'pad'},h('h2',{},'What would you like to add?'),h('p',{class:'soft small',style:'margin-top:4px'},`${done} of ${total} areas complete`)),
+  h('ul',{class:'check',style:'border-top:1px solid var(--line)'},CATS.map(c=>{
+   const n=inCat(c.id).length,d=!!S.data.done[c.id];
+   const sub=d?(n?`${plural(n,'contracts')}, all done`:'Nothing needed here'):n?`${plural(n,'contracts')} listed`:'Nothing listed yet';
+   return h('li',{},h('button',{'data-cat':c.id,'aria-current':view.cat===c.id?'true':null,onclick:()=>go(n||d?{v:'cat',cat:c.id}:{v:'edit',cat:c.id})},boxSvg(d?2:n?1:0),h('span',{class:'t'},h('b',{},c.name),h('span',{class:'soft small'},sub))));
+  }))),
+  h('button',{class:'btn main',style:'width:100%;margin-top:14px',onclick:()=>go({v:'edit',cat:''})},'Add a contract'));
+ $('#main').replaceChildren(view.v==='edit'?editView():view.v==='cat'?catView():homeView());
+}
+function item(c,right){
+ const n=next(c),soon=n.kind==='check'||(n.kind==='cancel'&&days(today(),n.date)<=45);
+ return h('li',{},h('button',{onclick:()=>go({v:'edit',id:c.id,cat:c.cat})},h('span',{class:'l'},h('b',{},title(c)),h('span',{class:'soft small'},right?cat(c.cat).name:(c.provider&&c.service)||'')),
+  h('span',{class:'r small'},h('span',{class:soon?'soon':''},n.text),!right&&c.cost!=null&&h('span',{class:'soft'},h('br'),money(c.cost)+' '+PER[c.per][0]))));
+}
+function homeView(){
+ const all=S.data.contracts;
+ if(!all.length)return h('div',{class:'card pad stack'},h('h2',{},'Start anywhere'),h('p',{},'Pick an area from the checklist. One tick means something is listed. Two ticks mean you have marked the area as complete.'));
+ const sum=all.reduce((a,c)=>a+monthly(c),0),sav=inCat('savings').reduce((a,c)=>a+monthly(c),0);
+ const up=all.map(c=>({c,n:next(c)})).filter(x=>x.n.date||x.n.kind==='check').sort((a,b)=>(a.n.date||'').localeCompare(b.n.date||''));
+ return h('div',{class:'stack'},
+  h('div',{class:'card pad'},h('h3',{},'Regular payments per month'),h('p',{class:'sum'},money(sum)),h('p',{class:'soft small'},'Yearly and other intervals averaged over the year.'+(sav?` Includes ${money(sav)} in savings.`:''))),
+  h('div',{class:'card'},h('div',{class:'pad'},h('h3',{},'Next dates')),up.length?h('ul',{class:'items',style:'border-top:1px solid var(--line)'},up.map(x=>item(x.c,true))):h('p',{class:'pad soft',style:'padding-top:0'},'Add an end date and notice period to a contract and its cancel-by date appears here.')));
+}
+function catView(){
+ const c=cat(view.cat),list=inCat(c.id);
+ return h('div',{class:'stack'},h('button',{class:'link',onclick:()=>go({v:'home'})},'‹ Overview'),
+  h('div',{class:'card'},h('div',{class:'pad'},h('h2',{},c.name)),
+   list.length?h('ul',{class:'items',style:'border-top:1px solid var(--line)'},list.map(x=>item(x))):h('p',{class:'pad soft',style:'padding-top:0'},'No contracts listed.')),
+  h('div',{class:'card pad'},doneTick(c.id)),
+  h('button',{class:'btn main',onclick:()=>go({v:'edit',cat:c.id})},'Add '+(list.length?'another':'a contract')));
+}
+function doneTick(id){
+ const n=inCat(id).length;
+ return h('label',{class:'tick'},h('input',{type:'checkbox',checked:!!S.data.done[id],onchange:async e=>{if(e.target.checked)S.data.done[id]=true;else delete S.data.done[id];changed();
+   if(view.v==='edit'){if(!await mayLeave()){render();return}view={v:'home'}}render()}}),
+  h('span',{},h('b',{},n?'All contracts here are done':'We have nothing in this area'),h('br'),h('span',{class:'soft small'},'Gives '+cat(id).name+' two ticks in the checklist')));
+}
+function editView(){
+ const old=view.id&&S.data.contracts.find(c=>c.id===view.id),c=structuredClone(old||{cat:view.cat,x:{},after:'unsure',noticeUnit:'months',per:'month'});c.x=c.x||{};
+ const F={},f=(k,label,el,wide)=>{F[k]=el;return h('label',{class:'f'+(wide?' wide':'')},h('span',{},label),el)};
+ const inp=(k,p={})=>h('input',{type:'text',autocomplete:'off',value:c[k]??'',...p});
+ const sel=(k,opts,v)=>h('select',{value:v??c[k]??''},opts.map(([a,b])=>h('option',{value:a},b)));
+ const err=h('p',{class:'err',role:'alert',hidden:true}),extra=h('div',{class:'grid'}),extraSec=h('fieldset',{class:'sec'},h('legend',{},'Details for this type'),extra),X={...c.x};
+ const what=h('select',{id:'what',value:c.cat},!c.cat&&h('option',{value:''},'Choose…'),CATS.map(k=>h('option',{value:k.id},k.name)));what.value=c.cat||'';
+ const costLabel=h('span',{},'Cost');
+ const drawExtra=()=>{
+  const k=what.value?cat(what.value):{extra:[]};extraSec.hidden=!k.extra.length;costLabel.textContent=k.id==='savings'?'Amount paid in':k.id==='financing'?'Instalment':'Cost';
+  extra.replaceChildren(...k.extra.map(([key,label,opts])=>{const id='dl-'+key;return h('label',{class:'f'},h('span',{},label),h('input',{type:'text',autocomplete:'off',list:opts?id:null,value:X[key]||'',oninput:e=>X[key]=e.target.value}),opts&&h('datalist',{id},opts.map(o=>h('option',{value:o}))))}));
+ };
+ what.onchange=drawExtra;drawExtra();
+ const noticeN=h('input',{type:'number',min:0,max:999,step:1,inputmode:'numeric',value:c.notice??'','aria-label':'Notice period, number'}),noticeU=sel('noticeUnit',Object.entries(UNIT));noticeU.setAttribute('aria-label','Notice period, unit');
+ const cost=h('input',{type:'text',inputmode:'decimal',autocomplete:'off',value:c.cost!=null?String(c.cost.toFixed(2)):'','aria-label':'Amount in '+S.data.currency}),per=sel('per',Object.entries(PER).map(([k,v])=>[k,v[0]]));per.setAttribute('aria-label','How often');
+ const after=sel('after',[['unsure','Not sure'],['renews','Renews for a fixed period'],['open','Continues, cancel any time'],['ends','Ends by itself']],c.after||'unsure');
+ const renew=h('input',{type:'number',min:1,max:240,step:1,inputmode:'numeric',value:c.renew??''}),renewL=h('label',{class:'f'},h('span',{},'Renews for how many months'),renew);
+ const start=inp('start',{type:'date'}),end=inp('end',{type:'date'}),hint=h('p',{class:'note wide',role:'status'});
+ const collect=()=>({...c,cat:what.value,x:Object.fromEntries(Object.entries(X).filter(e=>e[1].trim())),start:start.value||null,end:end.value||null,notice:noticeN.value===''?null:Number(noticeN.value),noticeUnit:noticeU.value,after:after.value,renew:after.value==='renews'&&renew.value?Number(renew.value):null,cost:parseMoney(cost.value),per:per.value,
+  ...Object.fromEntries(Object.entries(F).map(([k,e])=>[k,e.value.trim()]))});
+ const live=()=>{renewL.hidden=after.value!=='renews';const n=next(collect());hint.hidden=!end.value;hint.textContent=n.text+(n.kind==='cancel'?` (term ends ${fmt(n.end)}). Check the exact wording in your contract.`:'')};
+ const submit=e=>{
+  e.preventDefault();const r=collect(),fail=(m,el)=>{err.textContent=m;err.hidden=false;el.focus()};
+  if(!r.cat)return fail('Choose what kind of contract this is.',what);
+  if(!r.provider&&!r.service)return fail('Enter a provider or a service description.',F.provider);
+  if(r.start&&r.end&&r.end<r.start)return fail('The end date is before the start date.',end);
+  if(r.notice!=null&&(!Number.isInteger(r.notice)||r.notice<0))return fail('Enter the notice period as a whole number.',noticeN);
+  if(r.after==='renews'&&!(Number.isInteger(r.renew)&&r.renew>0))return fail('Enter how many months the contract renews for.',renew);
+  if(Number.isNaN(r.cost))return fail('Enter the amount as a number, for example 74.50.',cost);
+  if(old)S.data.contracts[S.data.contracts.indexOf(old)]=r;else S.data.contracts.push({...r,id:uid()});
+  formDirty=false;changed();view={v:'cat',cat:r.cat};render();scrollTo(0,0);
+ };
+ const form=h('form',{class:'card pad stack',novalidate:true,onsubmit:submit,oninput:()=>{formDirty=true;err.hidden=true;live()},onchange:live},
+  h('h2',{},'Contract detail'),
+  h('div',{class:'grid'},h('label',{class:'f wide'},h('span',{},'What'),what),f('provider','Provider',inp('provider')),f('number','Contract or customer number',inp('number')),f('service','Service description',h('textarea',{value:c.service||''}),true)),
+  h('fieldset',{class:'sec'},h('legend',{},'Term'),h('div',{class:'grid'},h('label',{class:'f'},h('span',{},'Start'),start),h('label',{class:'f'},h('span',{},'End'),end),
+   h('div',{class:'f'},h('span',{},'Notice period'),h('div',{class:'duo'},noticeN,noticeU)),h('label',{class:'f'},h('span',{},'After the end date'),after),renewL,hint)),
+  h('fieldset',{class:'sec'},h('legend',{},'Money'),h('div',{class:'grid'},h('div',{class:'f'},costLabel,h('div',{class:'duo'},cost,per)),f('payment','Paid from / how',inp('payment',{placeholder:'e.g. direct debit, joint account'})))),
+  extraSec,
+  h('fieldset',{class:'sec'},h('legend',{},'Where to find things'),h('div',{class:'grid'},f('contact','Provider contact',inp('contact',{placeholder:'Phone, email or website'})),f('location','Where the contract is kept',inp('location',{placeholder:'e.g. blue folder, or a file name'})),f('notes','Notes',h('textarea',{value:c.notes||''}),true))),
+  err,h('div',{class:'row'},h('button',{class:'btn main'},'Save contract'),h('button',{type:'button',class:'btn',onclick:()=>go(back)},'Cancel'),
+   old&&h('button',{type:'button',class:'btn danger',onclick:async()=>{
+    if(await ask('Delete this contract?',title(old)+' will be removed from your file.',[['Keep it','no','main'],['Delete','yes','danger']])!=='yes')return;
+    S.data.contracts=S.data.contracts.filter(x=>x!==old);if(!inCat(old.cat).length)delete S.data.done[old.cat];formDirty=false;changed();view={v:'home'};render()}},'Delete')));
+ const has=view.cat&&(inCat(view.cat).length||S.data.done[view.cat]),back=has?{v:'cat',cat:view.cat}:{v:'home'};
+ live();
+ return h('div',{class:'stack'},h('button',{class:'link',onclick:()=>go(back)},'‹ '+(has?cat(view.cat).name:'Overview')),!old&&view.cat&&!has&&h('div',{class:'card pad'},doneTick(view.cat)),form);
+}
+
+/* ---------- Settings ---------- */
+function settings(){
+ const d=$('#dlg'),err=h('p',{class:'err',role:'alert',hidden:true}),ok=h('p',{class:'note',role:'status',hidden:true});d.onclose=null;
+ d.replaceChildren(h('div',{class:'stack'},h('h2',{},'Settings'),
+  h('label',{class:'f'},h('span',{},'Currency'),h('select',{value:S.data.currency,onchange:async e=>{S.data.currency=e.target.value;changed();const v=formDirty;if(!v)render()}},[...new Set([S.data.currency,...CUR])].map(c=>h('option',{value:c},c)))),
+  !S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed()},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
+   h('button',{class:'btn'},S.lock?'Change passphrase':'Encrypt')),err,ok,
+  !S.sample&&h('div',{class:'sec stack'},h('h3',{},'Copies'),h('div',{class:'row'},h('button',{class:'btn',onclick:async()=>download(await serialize(S.data,S.lock),'contracts-backup-'+today()+'.json')},'Download backup'),
+   S.lock&&h('button',{class:'btn',onclick:async()=>{if(await ask('Download a readable copy?','Anyone who gets this copy can read all your contracts. Your main file stays encrypted.',[['Cancel','no','main'],['Download readable copy','yes','danger']])==='yes')download(await serialize(S.data,null),'contracts-readable-'+today()+'.json')}},'Download readable copy'))),
+  h('button',{class:'btn main',onclick:()=>d.close()},'Done')));
+ if(!d.open)d.showModal();
+}
+$('#saveBtn').onclick=save;$('#setBtn').onclick=settings;
+$('#lockBtn').onclick=async()=>{
+ if(!await mayLeave())return;await queue;
+ if(S.dirty&&!S.sample&&await ask('Close without saving?','Your latest changes are not in the file yet.',[['Go back','no','main'],['Close and lose changes','yes','danger']])!=='yes')return;
+ startScreen();
+};
+startScreen();
+</script>
+</body>
+</html>

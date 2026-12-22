@@ -1,0 +1,2 @@
+# Never commit contract data
+*.json
