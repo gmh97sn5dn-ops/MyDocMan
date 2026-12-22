@@ -73,6 +73,10 @@ header .in{max-width:1080px;margin:auto;padding:8px 16px;display:flex;gap:10px;a
 label.f,.f{display:block}
 .f>span{display:block;font-weight:600;font-size:.92rem;margin-bottom:5px}
 input:not([type=checkbox]),select,textarea{width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--soft);border-radius:8px;background:var(--card)}
+select{-webkit-appearance:none;appearance:none;padding-right:36px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237a8794' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1.500 1.500 6 6l4.500-4.500'/%3E%3C/svg%3E") no-repeat right 13px center;text-overflow:ellipsis}
+select,input[type=date]{height:46px}input[type=date]{-webkit-appearance:none;appearance:none;min-width:0}input::-webkit-date-and-time-value{text-align:left}
+.sub{display:block;font-size:1rem;margin-top:26px!important}.sub+*{margin-top:10px!important}
+.stack>fieldset.sec{margin-top:28px}
 textarea{min-height:84px;resize:vertical}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .wide{grid-column:1/-1}
@@ -147,7 +151,7 @@ const CATS = [
 const CUR=['EUR','CHF','GBP','USD','SEK','NOK','DKK','PLN','CZK'];
 const PER={month:['per month',1],quarter:['per quarter',3],half:['every 6 months',6],year:['per year',12],week:['per week',12/52],once:['one-off',0]};
 const UNIT={days:'days',weeks:'weeks',months:'months'};
-const HOUR=36e5, VERSION='1.5.1'; // keep equal to VERSION in sw.js
+const HOUR=36e5, VERSION='1.5.2'; // keep equal to VERSION in sw.js
 const APP='household-contracts', ITER=600000;
 
 /* ---------- Helpers ---------- */
@@ -595,7 +599,8 @@ function editView(){
 /* consumption */
  const oldX=X.kwh||X.unit||X.usage,M=c.meter?{...c.meter,price:numText(c.meter.price),base:numText(c.meter.base),expected:numText(c.meter.expected),readings:readings(c.meter).map(x=>({...x,value:numText(x.value)}))}
   :{unit:'',price:X.kwh||X.unit||'',base:'',expected:X.usage||'',readings:[],every:3,first:'',billing:'',atEnd:true};
- let mOn=!!(c.meter||oldX);const mBox=h('div',{class:'stack'}),mInfo=h('p',{class:'note',role:'status',hidden:true});
+ let mOn=!!(c.meter||oldX);const mBox=h('div',{class:'stack'}),mInfo=h('p',{class:'note',role:'status',hidden:true}),mNext=h('p',{class:'soft small',role:'status'});
+ const toThings=()=>h('button',{type:'button',class:'btn',onclick:()=>submit(null,true)},isApple?'Save and add to Things':'Save and add to calendar');
  const meterOf=()=>mOn?{unit:M.unit,price:num(M.price,true),base:num(M.base,true),expected:num(M.expected),every:Number(M.every),first:M.first||'',billing:M.billing||'',atEnd:!!M.atEnd,readings:M.readings.map(x=>({date:x.date,value:num(x.value)}))}:null;
  const mt=(k,label,p={})=>h('label',{class:'f'},h('span',{},label),h('input',{type:'text',autocomplete:'off',inputmode:'decimal',value:M[k]||'',oninput:e=>M[k]=e.target.value,...p}));
  const drawMeter=focus=>{
@@ -603,14 +608,15 @@ function editView(){
   const pick=(k,label,opts)=>{const e=h('select',{onchange:x=>{M[k]=x.target.value;if(k==='unit')drawMeter()}},opts.map(([v,t])=>h('option',{value:v},t)));e.value=String(M[k]);return h('label',{class:'f'},h('span',{},label),e)};
   mBox.replaceChildren(h('label',{class:'tick'},h('input',{type:'checkbox',checked:mOn,onchange:e=>{mOn=e.target.checked;drawMeter()}}),h('span',{},h('b',{},'Track consumption'),h('br'),h('span',{class:'soft small'},'For contracts billed by volume, such as electricity, water or data'))),
    ...(mOn?[h('div',{class:'grid'},pick('unit','Unit',[...new Set([...UNITS,M.unit])].map(u=>[u,u])),mt('expected','Expected per year ('+M.unit+')'),mt('price','Price per '+M.unit+' in '+S.data.currency),mt('base','Base fee per month in '+S.data.currency)),
-    h('b',{class:'small'},'Readings'),...M.readings.map((x,i)=>h('div',{class:'price rd'},h('label',{class:'f'},h('span',{},'Date'),h('input',{type:'date',value:x.date,oninput:e=>x.date=e.target.value})),h('label',{class:'f'},h('span',{},'Meter shows'),h('input',{type:'text',inputmode:'decimal',autocomplete:'off',value:x.value,oninput:e=>x.value=e.target.value})),h('div',{class:'wide'},h('button',{type:'button',class:'link',onclick:()=>{M.readings.splice(i,1);formDirty=true;drawMeter();live()}},'Remove reading')))),
-    h('button',{type:'button',class:'link',onclick:()=>{M.readings.push({date:today(),value:''});formDirty=true;drawMeter(true)}},'+ Add reading'),mInfo,
-    h('b',{class:'small'},'Remind me to read the meter'),h('div',{class:'grid'},pick('every','How often',Object.entries(EVERY)),mt('first','First reminder',{type:'date',inputmode:null}),mt('billing','Yearly billing date',{type:'date',inputmode:null}),
-     h('label',{class:'tick'},h('input',{type:'checkbox',checked:M.atEnd,onchange:e=>M.atEnd=e.target.checked}),'Also at the end date'))]:[]));
+    h('b',{class:'sub'},'Readings'),!M.readings.length&&h('p',{class:'soft small'},'Enter what the meter shows today. From the second reading on, the app estimates your yearly use.'),...M.readings.map((x,i)=>h('div',{class:'price rd'},h('label',{class:'f'},h('span',{},'Date'),h('input',{type:'date',value:x.date,oninput:e=>x.date=e.target.value})),h('label',{class:'f'},h('span',{},'Meter shows'),h('input',{type:'text',inputmode:'decimal',autocomplete:'off',value:x.value,oninput:e=>x.value=e.target.value})),h('div',{class:'wide'},h('button',{type:'button',class:'link',onclick:()=>{M.readings.splice(i,1);formDirty=true;drawMeter();live()}},'Remove reading')))),
+    h('div',{},h('button',{type:'button',class:'link',onclick:()=>{M.readings.push({date:today(),value:''});formDirty=true;drawMeter(true)}},'+ Add reading')),mInfo,
+    h('b',{class:'sub'},'Remind me to read the meter'),h('div',{class:'grid'},pick('every','How often',Object.entries(EVERY)),mt('first','First reminder',{type:'date',inputmode:null}),mt('billing','Yearly billing date',{type:'date',inputmode:null}),
+     h('label',{class:'tick'},h('input',{type:'checkbox',checked:M.atEnd,onchange:e=>M.atEnd=e.target.checked}),'Also at the end date')),mNext,h('div',{},toThings())]:[]).filter(Boolean));
   if(focus){const l=mBox.querySelectorAll('.rd');l[l.length-1].querySelectorAll('input')[1].focus()}
  };
  const meterInfo=r=>{
-  const m=r.meter;if(!m)return;const bad=m.readings.some(x=>!x.date||x.value==null||Number.isNaN(x.value)),u=bad?null:usage(m),l=bad?[]:readings(m),t=[];
+  const m=r.meter;if(!m)return;const md=meterDates(r);mNext.textContent=md.length?'Coming up: '+md.slice(0,4).map(x=>fmt(x.date)).join(', ')+(md.length>4?' and '+(md.length-4)+' more':'')+'.':'No reminder dates yet. Choose how often, or enter a billing date.';
+  const bad=m.readings.some(x=>!x.date||x.value==null||Number.isNaN(x.value)),u=bad?null:usage(m),l=bad?[]:readings(m),t=[];
   if(u){t.push(`About ${qty(u.year,m.unit)} a year, projected from ${u.days} days.`);if(['heating','electricity'].includes(r.cat)&&u.days<300)t.push('Seasons can shift this a lot.')}
   if(l.some((x,i)=>i&&x.value<l[i-1].value))t.push('A reading is lower than the one before, so it counts as a new meter.');
   const y=u?u.year:m.expected;
@@ -650,9 +656,10 @@ function editView(){
  const collect=()=>({...c,cat:what.value,x:Object.fromEntries(Object.entries(X).filter(e=>e[1].trim())),start:start.value||null,end:end.value||null,notice:noticeN.value===''?null:Number(noticeN.value),noticeUnit:noticeU.value,after:after.value,renew:after.value==='renews'&&renew.value?Number(renew.value):null,cost:parseMoney(cost.value),per:per.value,payment:pay.value,holder:holder.value,users:uBox.filter(u=>u[1].checked).map(u=>u[0]),adjust:adjust.value,review:review.value||null,
   prices:PR.map(p=>({from:p.from,cost:parseMoney(p.cost),note:(p.note||'').trim()})),meter:meterOf(),files:FL,
   ...Object.fromEntries(Object.entries(F).map(([k,e])=>[k,e.value.trim()]))});
- const live=()=>{renewL.hidden=after.value!=='renews';const now=collect(),n=next(now);meterInfo(now);hint.hidden=!end.value;hint.textContent=n.text+(n.kind==='cancel'?` (term ends ${fmt(n.end)}). Check the exact wording in your contract.`:'')};
- const submit=e=>{
-  e.preventDefault();const r=collect(),fail=(m,el)=>{err.textContent=m;err.hidden=false;el.focus()};
+ const tBtn=h('div',{class:'wide'},toThings());
+ const live=()=>{renewL.hidden=after.value!=='renews';const now=collect(),n=next(now);meterInfo(now);hint.hidden=!end.value;tBtn.hidden=!datesOf(now).some(d=>d.key==='cancel'||d.key==='end');hint.textContent=n.text+(n.kind==='cancel'?` (term ends ${fmt(n.end)}). Check the exact wording in your contract.`:'')};
+ const submit=(e,remind)=>{
+  if(e)e.preventDefault();const r=collect(),fail=(m,el)=>{err.textContent=m;err.hidden=false;el.focus()};
   if(!r.cat)return fail('Choose what kind of contract this is.',what);
   if(!r.provider&&!r.service)return fail('Enter a provider or a service description.',F.provider);
   if(r.start&&r.end&&r.end<r.start)return fail('The end date is before the start date.',end);
@@ -673,7 +680,8 @@ function editView(){
   r.prices=priceRows(r);if(!r.id)r.id=uid();
   if(old)S.data.contracts[S.data.contracts.indexOf(old)]=r;else S.data.contracts.push(r);
   formDirty=false;changed();view=view.from==='table'?{v:'table'}:{v:'cat',cat:r.cat};render();scrollTo(0,0);
-  if(datesOf(r).some(d=>!isSet(r,d)&&(!old||!datesOf(old).some(o=>o.key===d.key&&(d.list?JSON.stringify(old.meter&&[old.meter.every,old.meter.first,old.meter.billing,old.meter.atEnd])===JSON.stringify([r.meter.every,r.meter.first,r.meter.billing,r.meter.atEnd]):o.date===d.date)))))remindDialog(r);
+  if(remind&&!datesOf(r).length)ask('No dates to add yet','The contract is saved. Enter an end date, a price check or a meter reminder first.',[['OK','ok','main']]);
+  else if(remind||datesOf(r).some(d=>!isSet(r,d)&&(!old||!datesOf(old).some(o=>o.key===d.key&&(d.list?JSON.stringify(old.meter&&[old.meter.every,old.meter.first,old.meter.billing,old.meter.atEnd])===JSON.stringify([r.meter.every,r.meter.first,r.meter.billing,r.meter.atEnd]):o.date===d.date)))))remindDialog(r);
  };
 /* values read by Claude: list what was found, then put the chosen ones into the form for review */
  const fillFrom=a=>{
@@ -700,14 +708,14 @@ function editView(){
   h('div',{class:'grid'},h('label',{class:'f wide'},h('span',{},'What'),what),f('provider','Provider',inp('provider')),f('number','Contract or customer number',inp('number')),f('service','Service description',h('textarea',{value:c.service||''}),true)),
   h('fieldset',{class:'sec'},h('legend',{},'Documents'),fBox),
   h('fieldset',{class:'sec'},h('legend',{},'Term'),h('div',{class:'grid'},h('label',{class:'f'},h('span',{},'Start'),start),h('label',{class:'f'},h('span',{},'End'),end),
-   h('div',{class:'f'},h('span',{},'Notice period'),h('div',{class:'duo'},noticeN,noticeU)),h('label',{class:'f'},h('span',{},'After the end date'),after),renewL,hint)),
+   h('div',{class:'f'},h('span',{},'Notice period'),h('div',{class:'duo'},noticeN,noticeU)),h('label',{class:'f'},h('span',{},'After the end date'),after),renewL,hint,tBtn)),
   h('fieldset',{class:'sec'},h('legend',{},'Money'),h('div',{class:'grid'},h('div',{class:'f'},costLabel,h('div',{class:'duo'},cost,per)),h('label',{class:'f'},h('span',{},'Payment method'),pay),f('account','Account or card',inp('account',{placeholder:'e.g. joint account'})),
    h('label',{class:'f'},h('span',{},'Price adjustment'),adjust),h('label',{class:'f'},h('span',{},'Next price check'),review),plist)),
   h('fieldset',{class:'sec'},h('legend',{},'Consumption'),mBox),
   h('fieldset',{class:'sec'},h('legend',{},'People'),S.data.people.length?h('div',{class:'grid'},h('label',{class:'f'},h('span',{},'Contract holder'),holder),h('div',{class:'f'},h('span',{},'Used by'),h('div',{class:'chips'},uBox.map(u=>h('label',{class:'tick'},u[1],u[2]))))):h('p',{class:'soft'},'Add the people in your household under Settings, then choose the holder and users here.')),
   extraSec,
   h('fieldset',{class:'sec'},h('legend',{},'Where to find things'),h('div',{class:'grid'},f('contact','Provider contact',inp('contact',{placeholder:'Phone, email or website'})),f('location','Where the contract is kept',inp('location',{placeholder:'e.g. blue folder, or a file name'})),f('notes','Notes',h('textarea',{value:c.notes||''}),true))),
-  old&&datesOf(old).length&&h('div',{class:'sec stack'},h('p',{class:'small'},datesOf(old).map(d=>h('span',{style:'display:block'},`${d.what} ${fmt(d.date)}: `+(isSet(old,d)?'task sent':stale(old,d).length?'date changed since the last task':'no task yet')))),h('button',{type:'button',class:'btn',onclick:async()=>{if(await mayLeave())remindDialog(old)}},'Things or calendar')),
+  old&&datesOf(old).length&&h('div',{class:'sec stack'},h('p',{class:'small'},datesOf(old).map(d=>h('span',{style:'display:block'},`${d.what} ${fmt(d.date)}: `+(isSet(old,d)?'task sent':stale(old,d).length?'date changed since the last task':'no task yet')))),h('div',{},toThings())),
   err,h('div',{class:'row'},h('button',{class:'btn main'},'Save contract'),h('button',{type:'button',class:'btn',onclick:()=>go(back)},'Cancel'),
    old&&h('button',{type:'button',class:'btn danger',onclick:async()=>{
     if(await ask('Delete this contract?',title(old)+' will be removed from your file.',[['Keep it','no','main'],['Delete','yes','danger']])!=='yes')return;
