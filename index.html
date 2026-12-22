@@ -151,7 +151,7 @@ const CATS = [
 const CUR=['EUR','CHF','GBP','USD','SEK','NOK','DKK','PLN','CZK'];
 const PER={month:['per month',1],quarter:['per quarter',3],half:['every 6 months',6],year:['per year',12],week:['per week',12/52],once:['one-off',0]};
 const UNIT={days:'days',weeks:'weeks',months:'months'};
-const HOUR=36e5, VERSION='1.5.2'; // keep equal to VERSION in sw.js
+const HOUR=36e5, VERSION='1.6.0'; // keep equal to VERSION in sw.js
 const APP='household-contracts', ITER=600000;
 
 /* ---------- Helpers ---------- */
@@ -495,8 +495,21 @@ async function pickFile(){
   if(hd)return loaded(await(await hd.getFile()).text(),hd.name,hd);
  }
  const i=h('input',{type:'file',accept:'.json,application/json',hidden:true});document.body.append(i);
- i.onchange=async()=>{const f=i.files[0];i.remove();if(f)try{loaded(await f.text(),f.name,null)}catch(e){startScreen();const x=$('#start .err');x.textContent=e.message;x.hidden=false}};
+ i.onchange=async()=>{const f=i.files[0];i.remove();if(f)try{loaded(await f.text(),plainName(f.name),null)}catch(e){startScreen();const x=$('#start .err');x.textContent=e.message;x.hidden=false}};
  i.click();
+}
+const plainName=n=>n.replace(/(?:[-_ ]\d{1,2}| ?\(\d{1,3}\))(?=\.json$)/i,'');
+/* Safari has no way for a page to pick or overwrite a file, only its own download setting */
+const macSafari=!isIOS&&/Macintosh/.test(navigator.userAgent)&&/Version\/[\d.]+.*Safari/.test(navigator.userAgent)&&!window.showSaveFilePicker;
+const safariHelp='In Safari, open Safari → Settings → General and set “File download location” to “Ask for Each Download”. Safari then asks where to save. Choose your contract file’s folder, keep the name, and confirm Replace. Chrome and Edge save straight into your file instead.';
+async function saveClick(){
+ let seen=true;if(macSafari&&!S.handle&&!S.sample)try{seen=localStorage.getItem('mydocman-safari-tip')==='1'}catch{}
+ if(!seen){
+  const a=await ask('Replace your file instead of collecting copies',safariHelp,[['Save now','go','main'],['Save and don’t show again','hide'],['Cancel','no']]);
+  if(a==='hide')try{localStorage.setItem('mydocman-safari-tip','1')}catch{}
+  if(a!=='go'&&a!=='hide')return;
+ }
+ save();
 }
 function loaded(text,name,handle){
  const o=readEnvelope(text),file={name,handle,last:text};
@@ -687,7 +700,7 @@ function editView(){
  const fillFrom=a=>{
   const o=[],set=(el,v)=>()=>{el.value=v},put=(label,shown,cur,fn)=>{if(String(cur||'')!==String(shown))o.push({label,shown,cur:cur||'',fn})},str=(v,n=300)=>typeof v==='string'&&v.trim()?v.trim().slice(0,n):'',D8=v=>/^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(D(v).getTime())&&iso(D(v))===v?v:'',N=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:null;
   const k=CATS.find(x=>x.id===a.category);if(k)put('What',k.name,what.value&&cat(what.value).name,()=>{what.value=k.id;drawExtra()});
-  for(const [key,label,n] of [['provider','Provider'],['number','Contract or customer number'],['service','Service description',600],['contact','Provider contact']])if(str(a[key]))put(label,str(a[key],n),F[key].value.trim(),set(F[key],str(a[key],n)));
+  for(const [key,label,n] of [['provider','Provider'],['number','Contract number'],['customerNumber','Customer number'],['service','Service description',600],['contact','Provider contact']])if(str(a[key])){const el=F[key==='customerNumber'?'customer':key];put(label,str(a[key],n),el.value.trim(),set(el,str(a[key],n)))}
   if(D8(a.start))put('Start',fmt(a.start),start.value&&fmt(start.value),set(start,a.start));
   if(D8(a.end))put('End',fmt(a.end),end.value&&fmt(end.value),set(end,a.end));
   if(Number.isInteger(a.notice)&&a.notice>=0&&a.notice<1000&&UNIT[a.noticeUnit])put('Notice period',plural(a.notice,a.noticeUnit),noticeN.value&&noticeN.value+' '+noticeU.value,()=>{noticeN.value=a.notice;noticeU.value=a.noticeUnit});
@@ -705,7 +718,7 @@ function editView(){
  };
  const form=h('form',{class:'card pad stack',novalidate:true,onsubmit:submit,oninput:()=>{formDirty=true;err.hidden=true;live();nudge()},onchange:live},
   h('h2',{},'Contract detail'),
-  h('div',{class:'grid'},h('label',{class:'f wide'},h('span',{},'What'),what),f('provider','Provider',inp('provider')),f('number','Contract or customer number',inp('number')),f('service','Service description',h('textarea',{value:c.service||''}),true)),
+  h('div',{class:'grid'},h('label',{class:'f wide'},h('span',{},'What'),what),f('provider','Provider',inp('provider'),true),f('number','Contract number',inp('number')),f('customer','Customer number',inp('customer')),f('service','Service description',h('textarea',{value:c.service||''}),true)),
   h('fieldset',{class:'sec'},h('legend',{},'Documents'),fBox),
   h('fieldset',{class:'sec'},h('legend',{},'Term'),h('div',{class:'grid'},h('label',{class:'f'},h('span',{},'Start'),start),h('label',{class:'f'},h('span',{},'End'),end),
    h('div',{class:'f'},h('span',{},'Notice period'),h('div',{class:'duo'},noticeN,noticeU)),h('label',{class:'f'},h('span',{},'After the end date'),after),renewL,hint,tBtn)),
@@ -785,7 +798,7 @@ First give me a short summary: what I get, what it costs, how and by when I can 
 Then give me one JSON code block in exactly this form:
 
 {"category": one of ${CATS.map(c=>c.id).join('|')},
-"provider": text, "number": contract or customer number, "service": short description, "contact": text,
+"provider": text, "number": contract, policy or loan number, "customerNumber": customer number if stated separately, "service": short description, "contact": text,
 "start": date, "end": end of the current minimum term,
 "notice": whole number, "noticeUnit": days|weeks|months,
 "afterEnd": renews|open|ends ("open" = continues and can be cancelled any time), "renewMonths": whole number,
@@ -891,14 +904,14 @@ function settings(){
    isApple&&h('details',{class:'small'},h('summary',{},'Set up Things'),thingsSetup())),
   !S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed();remember(S)},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
    h('button',{class:'btn'},S.lock?'Change passphrase':'Encrypt')),err,ok,
-  !S.sample&&h('div',{class:'sec stack'},h('h3',{},'Copies'),h('div',{class:'row'},h('button',{class:'btn',onclick:async()=>handOver(await serialize(S.data,S.lock),'contracts-backup-'+today()+'.json').catch(()=>{})},'Download backup'),
+  !S.sample&&h('div',{class:'sec stack'},h('h3',{},'Copies'),macSafari&&h('p',{class:'soft small'},safariHelp),h('div',{class:'row'},h('button',{class:'btn',onclick:async()=>handOver(await serialize(S.data,S.lock),'contracts-backup-'+today()+'.json').catch(()=>{})},'Download backup'),
    S.lock&&h('button',{class:'btn',onclick:async()=>{if(await ask('Download a readable copy?','Anyone who gets this copy can read all your contracts. Your main file stays encrypted.',[['Cancel','no','main'],['Download readable copy','yes','danger']])==='yes')handOver(await serialize(S.data,null),'contracts-readable-'+today()+'.json').catch(()=>{})}},'Download readable copy'))),
   h('p',{class:'soft small'},'Version '+VERSION),
   h('button',{class:'btn main',onclick:()=>d.close()},'Done')));
  if(!d.open)d.showModal();d.scrollTop=top;
 }
 $('#dlg').addEventListener('close',e=>{if(!e.target.open)e.target.replaceChildren()}); // leave nothing readable behind
-$('#saveBtn').onclick=save;$('#extBtn').onclick=extend;$('#setBtn').onclick=openSettings;
+$('#saveBtn').onclick=saveClick;$('#extBtn').onclick=extend;$('#setBtn').onclick=openSettings;
 $('#lockBtn').onclick=async()=>{
  if(!await mayLeave())return;await queue;
  if(S.dirty&&!S.sample&&await ask('Lock without saving?','Your latest changes are not in the file yet.',[['Go back','no','main'],['Lock and lose changes','yes','danger']])!=='yes')return;
