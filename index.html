@@ -151,7 +151,7 @@ const CATS = [
 const CUR=['EUR','CHF','GBP','USD','SEK','NOK','DKK','PLN','CZK'];
 const PER={month:['per month',1],quarter:['per quarter',3],half:['every 6 months',6],year:['per year',12],week:['per week',12/52],once:['one-off',0]};
 const UNIT={days:'days',weeks:'weeks',months:'months'};
-const HOUR=36e5, VERSION='1.7.0'; // keep equal to VERSION in sw.js
+const HOUR=36e5, VERSION='1.8.0'; // keep equal to VERSION in sw.js
 const APP='household-contracts', ITER=600000;
 
 /* ---------- Helpers ---------- */
@@ -318,7 +318,7 @@ async function recall(){try{const r=await store('readonly',t=>t.get('now'));if(!
 const keepDraft=(name,text)=>store('readwrite',t=>t.put({name,text,at:Date.now()},'draft'));
 const dropDraft=()=>store('readwrite',t=>t.delete('draft')).catch(()=>{});
 async function remember(s){
- if(!s||!s.until||!s.lock||Date.now()>=s.until)return;
+ if(!s||!s.keep||!s.until||!s.lock||Date.now()>=s.until)return;
  try{
   const dirty=s.dirty,text=s.handle&&!dirty?null:await serialize(s.data,s.lock);if(S!==s)return;
   await store('readwrite',t=>t.put({until:s.until,name:s.name,handle:s.handle||null,lock:s.lock,text,dirty,last:s.handle&&dirty?s.last:null,at:Date.now()},'now'));
@@ -326,7 +326,7 @@ async function remember(s){
 }
 /* Every change and every save starts the hour again */
 function extend(){
- if(!S||!S.until)return;S.until=Date.now()+HOUR;tick();const until=S.until;
+ if(!S||!S.until)return;S.until=Date.now()+HOUR;tick();const until=S.until;if(!S.keep)return;
  return store('readwrite',t=>{const q=t.get('now');q.onsuccess=()=>{if(q.result)t.put({...q.result,until},'now')};return q}).catch(()=>{});
 }
 const nudge=()=>{if(S&&S.until&&S.until-Date.now()<HOUR-3e4)extend()}; // while typing
@@ -358,14 +358,14 @@ async function resume(r){
   text=await(await r.handle.getFile()).text();
  }
  const o=readEnvelope(text),file={name:r.name,handle:r.handle,last:pending?r.last:text};
- if(!o.encrypted){await forget();return openData({...file,data:o,lock:null})}
+ if(!o.encrypted){if(!await allowPlain(r.name,true))return;await forget();return openData({...file,data:o,lock:null})}
  let data;try{data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(o.cipher.iv)},r.lock.key,unb64(o.data))))}
  catch{await forget();return startScreen('unlock',o,file)} // passphrase was changed elsewhere
- openData({...file,data,lock:r.lock,until:r.until});
+ openData({...file,data,lock:r.lock,keep:true,until:r.until});
  if(r.dirty&&(pending||!r.handle)){S.dirty=true;showState()}
 }
-const keepBox=()=>h('label',{class:'tick'},h('input',{type:'checkbox',id:'keep',checked:true}),h('span',{},h('b',{},'Stay unlocked for 1 hour'),h('br'),h('span',{class:'soft small'},'In this browser only. Leave this off on a shared device.')));
-const until=()=>$('#keep')&&$('#keep').checked?Date.now()+HOUR:0;
+const keepBox=()=>h('label',{class:'tick'},h('input',{type:'checkbox',id:'keep',checked:true}),h('span',{},h('b',{},'Reopen without the passphrase for 1 hour'),h('br'),h('span',{class:'soft small'},'Keeps the key in this browser. Leave this off on a shared device. The app locks after an hour without changes either way.')));
+const keepKey=()=>!!($('#keep')&&$('#keep').checked);
 /* Automatic saving into a connected file: a choice per browser, on by default */
 const autoSave={get on(){try{return localStorage.getItem('mydocman-autosave')!=='0'}catch{return true}},set on(v){try{localStorage.setItem('mydocman-autosave',v?'1':'0')}catch{}}};
 let queue=Promise.resolve();
@@ -373,8 +373,8 @@ function changed(){ if(S.sample)return; S.dirty=true; if(S.until){S.until=Date.n
 function showState(){
  $('#saveBtn').hidden=!!S.sample;$('#saveBtn').disabled=!S.dirty;
  if(S.sample)return status('Example data, nothing is saved');
- if(S.dirty)return status('Unsaved changes',true);
- status(S.handle?'Saved to '+S.name:S.downloaded?'Downloaded '+S.name:'Opened '+S.name);
+ if(S.dirty)return status('Unsaved changes'+(S.lock?'':', not encrypted'),true);
+ status((S.handle?'Saved to '+S.name:S.downloaded?'Downloaded '+S.name:'Opened '+S.name)+(S.lock?'':', not encrypted'));
 }
 function save(){const s=S;queue=queue.then(()=>doSave(s)).catch(e=>{if(S===s){S.dirty=true;showState();status('Not saved: '+e.message,true);remember(s)}});return queue}
 async function doSave(s){
@@ -466,7 +466,7 @@ function startScreen(mode='home',env,file){
    h('div',{class:'row'},h('button',{class:'btn main'},'Create file'),h('button',{type:'button',class:'btn',onclick:()=>startScreen()},'Back')))];
  }
  if(mode==='unlock'){
-  const f=h('form',{class:'stack',onsubmit:e=>{e.preventDefault();busy(f.querySelector('button'),async()=>{const u=until(),r=await decrypt(env,$('#p1').value);await forget();openData({...file,...r,until:u});if(file.draft){S.dirty=true;showState()}remember(S)},err)}},
+  const f=h('form',{class:'stack',onsubmit:e=>{e.preventDefault();busy(f.querySelector('button'),async()=>{const keep=keepKey(),r=await decrypt(env,$('#p1').value);await forget();openData({...file,...r,keep,until:Date.now()+HOUR});if(file.draft){S.dirty=true;showState()}remember(S)},err)}},
    userField(),passField('p1','Passphrase','current-password'),keepBox(),h('div',{class:'row'},h('button',{class:'btn main'},'Unlock'),h('button',{type:'button',class:'btn',onclick:()=>startScreen()},'Back')));
   body=[h('h1',{},'Unlock '+file.name),canCrypt?f:h('p',{class:'err'},'This browser does not allow decryption here. Open the page in another browser.')];
  }
@@ -486,9 +486,9 @@ function startScreen(mode='home',env,file){
 const TYPES=[{description:'Contract file',accept:{'application/json':['.json']}}];
 function checkPass(){const a=$('#p1').value,b=$('#p2').value;if(a.length<10)throw Error('Use at least 10 characters. A few random words work well.');if(a!==b)throw Error('The two passphrases do not match.');return a}
 async function create(enc){
- const pass=enc?checkPass():null,u=enc?until():0;let handle=null,name='contracts.json';
+ const pass=enc?checkPass():null,keep=enc&&keepKey();let handle=null,name='contracts.json';
  if(window.showSaveFilePicker)try{handle=await showSaveFilePicker({suggestedName:name,types:TYPES});name=handle.name}catch(e){if(e.name==='AbortError')throw e;handle=null}
- S={data:fresh(),lock:pass?await newLock(pass):null,handle,name,dirty:true,last:null,until:u};
+ S={data:fresh(),lock:pass?await newLock(pass):null,handle,name,dirty:true,last:null,keep,until:enc?Date.now()+HOUR:0};
  await forget();enter();if(handle)save();remember(S);
 }
 async function pickFile(){
@@ -497,7 +497,7 @@ async function pickFile(){
   if(hd)return loaded(await(await hd.getFile()).text(),hd.name,hd);
  }
  const i=h('input',{type:'file',accept:'.json,application/json',hidden:true});document.body.append(i);
- i.onchange=async()=>{const f=i.files[0];i.remove();if(f)try{loaded(await f.text(),plainName(f.name),null)}catch(e){startScreen();const x=$('#start .err');x.textContent=e.message;x.hidden=false}};
+ i.onchange=async()=>{const f=i.files[0];i.remove();if(f)try{await loaded(await f.text(),plainName(f.name),null)}catch(e){startScreen();const x=$('#start .err');x.textContent=e.message;x.hidden=false}};
  i.click();
 }
 const plainName=n=>n.replace(/(?:[-_ ]\d{1,2}| ?\(\d{1,3}\))(?=\.json$)/i,'');
@@ -513,9 +513,13 @@ async function saveClick(){
  }
  save();
 }
-function loaded(text,name,handle){
+/* A readable file may have been swapped in for the encrypted one, so it is never opened silently */
+async function allowPlain(name,wasEncrypted){
+ return await ask(wasEncrypted?'This file is no longer encrypted':'This file is not encrypted',(wasEncrypted?name+' was encrypted when you last used it here. Someone or something may have replaced it. ':'If you encrypted '+name+' with a passphrase, someone or something may have replaced it. ')+'If you open it, everything you save stays readable for anyone who can reach the file. You can encrypt it in Settings.',[['Do not open','no','main'],['Open anyway','yes','danger']])==='yes';
+}
+async function loaded(text,name,handle){
  const o=readEnvelope(text),file={name,handle,last:text};
- if(o.encrypted)startScreen('unlock',o,file);else openData({...file,data:o,lock:null});
+ if(o.encrypted)startScreen('unlock',o,file);else if(await allowPlain(name))openData({...file,data:o,lock:null});
 }
 function openData(s){S={...s,dirty:false};upgrade(S.data);enter()}
 function enter(){$('#start').hidden=true;$('#start').replaceChildren();$('#top').hidden=$('#app').hidden=false;view={v:'home'};render();showState();tick()}
@@ -922,7 +926,7 @@ function settings(){
    h('label',{class:'tick'},h('input',{type:'checkbox',checked:D0.remind.neutral,onchange:e=>{D0.remind.neutral=e.target.checked;changed()}}),h('span',{},'Neutral wording, without the provider name')),
    isApple&&['project','tag'].map(k=>h('label',{class:'f'},h('span',{},k==='project'?'Things project':'Things tag'),h('input',{type:'text',autocomplete:'off',value:D0.remind[k],onchange:e=>{const v=e.target.value.trim();if(v||k==='tag')D0.remind[k]=v;changed();settings()}}))),
    isApple&&h('details',{class:'small'},h('summary',{},'Set up Things'),thingsSetup())),
-  err,!S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed();remember(S)},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
+  err,!S.sample&&canCrypt&&h('form',{class:'sec stack',onsubmit:e=>{e.preventDefault();busy(e.target.querySelector('button'),async()=>{S.lock=await newLock(checkPass());S.until=Date.now()+HOUR;$('#p1').value=$('#p2').value='';ok.textContent='New passphrase set. Update it in your password manager. Older copies of the file still open with the old one.';ok.hidden=false;changed();remember(S)},err)}},h('h3',{},S.lock?'Change passphrase':'Encrypt this file'),userField('household'),passField('p1','New passphrase','new-password'),passField('p2','Repeat passphrase','new-password'),
    h('button',{class:'btn'},S.lock?'Change passphrase':'Encrypt'),ok),
   !S.sample&&h('div',{class:'sec stack'},h('h3',{},'Copies'),macSafari&&h('p',{class:'soft small'},safariHelp),h('div',{class:'row'},h('button',{class:'btn',onclick:async()=>handOver(await serialize(S.data,S.lock),'contracts-backup-'+today()+'.json').catch(()=>{})},'Download backup'),
    S.lock&&h('button',{class:'btn',onclick:async()=>{if(await ask('Download a readable copy?','Anyone who gets this copy can read all your contracts. Your main file stays encrypted.',[['Cancel','no','main'],['Download readable copy','yes','danger']])==='yes')handOver(await serialize(S.data,null),'contracts-readable-'+today()+'.json').catch(()=>{})}},'Download readable copy'))),

@@ -1,6 +1,6 @@
 /* Keeps the empty app available offline and delivers new versions. It never sees contract data.
    To release: change VERSION here and in index.html to the same value. */
-const VERSION='1.7.0', PREFIX='mydocman-', CACHE=PREFIX+VERSION;
+const VERSION='1.8.0', PREFIX='mydocman-', CACHE=PREFIX+VERSION;
 const FILES=['manifest.webmanifest','apple-touch-icon.png','icon-152.png','icon-167.png','icon-180.png','icon-192.png','icon-512.png','icon-maskable-512.png',
   'pdf/pdf.min.mjs','pdf/pdf.worker.min.mjs','pdf/jbig2.wasm','pdf/openjpeg.wasm','pdf/qcms_bg.wasm'];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
